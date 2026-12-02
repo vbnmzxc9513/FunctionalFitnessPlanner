@@ -1,12 +1,10 @@
 import { useBackNavigation } from '../hooks/useBackNavigation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Crown, KeyRound, Pin, Plus, Sparkles, SlidersHorizontal, X, XCircle } from 'lucide-react';
-import PlanningRange from './PlanningRange.jsx';
+import { ArrowLeft, XCircle } from 'lucide-react';
 import PeriodPlanPreview from './PeriodPlanPreview.jsx';
-import Onboarding from './Onboarding.jsx';
+import QuickPlanForm from './QuickPlanForm.jsx';
 import { defaultPlanningRange, generatePeriodPlan, normalizePlanningRange } from '../domain/periodPlanning.js';
 import { estimateDailyRequiredMinutes, generateAIPeriodPlan, lockedWarmupMinutes } from '../domain/aiPeriodPlanning.js';
-import { DAILY_WARMUP_IDS } from '../domain/quickWorkouts.js';
 import { MAX_DAILY_REQUIRED, planningExercises } from '../domain/planning.js';
 import { buildRefinementMessage } from '../domain/aiCoachChat.js';
 import { summarizeRecentPerformance } from '../domain/periodAnalytics.js';
@@ -110,7 +108,6 @@ export default function PeriodWorkspace({
   refreshToken = 0,
   fallbackPlans = {},
   onToday,
-  preserveCurrentChoices = false,
   history = {},
   metrics = [],
   apiKey = '',
@@ -148,12 +145,9 @@ export default function PeriodWorkspace({
   }
 
   const [range, setRange] = useState(initialRange);
-  const [stage, setStage] = useState(trimmedCoachNote ? 'questionnaire' : overview ? 'overview' : 'range');
-  const [step, setStep] = useState(trimmedCoachNote ? 2 : 0);
+  const [stage, setStage] = useState(overview && !trimmedCoachNote ? 'overview' : 'questionnaire');
   const [plannerMode, setPlannerMode] = useState(() => (trimmedCoachNote || readStorage(modeKey, 'template') === 'ai' ? 'ai' : 'template'));
   const [preferOwnKey, setPreferOwnKey] = useState(false);
-  const [inlineKeyInput, setInlineKeyInput] = useState('');
-  const [showKeyEditor, setShowKeyEditor] = useState(false);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [aiProgress, setAiProgress] = useState(null);
@@ -161,7 +155,6 @@ export default function PeriodWorkspace({
   const [aiFailed, setAiFailed] = useState(false);
   const [message, setMessage] = useState(trimmedCoachNote);
   const [lastCoachNote, setLastCoachNote] = useState(trimmedCoachNote);
-  const [requiredQuery, setRequiredQuery] = useState('');
   const [storageFailed, setStorageFailed] = useState(false);
 
   if (trimmedCoachNote && trimmedCoachNote !== lastCoachNote) {
@@ -173,7 +166,6 @@ export default function PeriodWorkspace({
     });
     setPreview(null);
     setStage('questionnaire');
-    setStep(2);
     setError('');
     setAiFailed(false);
   } else if (!trimmedCoachNote && lastCoachNote) {
@@ -189,11 +181,10 @@ export default function PeriodWorkspace({
   const request = useRef(0);
   const abortRef = useRef(null);
 
-  useBackNavigation(stage === 'preview' || stage === 'questionnaire', () => {
+  useBackNavigation(stage === 'preview' || (stage === 'questionnaire' && Boolean(onClose)), () => {
     if (busy) return;
     if (stage === 'preview') { setStage('questionnaire'); return; }
-    if (step > 0) { setStep(step - 1); return; }
-    setStage('range');
+    if (stage === 'questionnaire') onClose?.();
   }, 30);
 
   const rangeKey = `${range.from}_${range.to}`;
@@ -307,33 +298,6 @@ export default function PeriodWorkspace({
     setPreview(null);
     setError('');
     setAiFailed(false);
-  };
-
-  const continueRange = () => {
-    try {
-      const clean = normalizePlanningRange(range, today);
-      setRange(clean);
-      const previous = restored.current.drafts?.[`${clean.from}_${clean.to}`];
-      if (previous) {
-        const restoredProfile = periodProfile(previous);
-        setProfile({
-          ...restoredProfile,
-          context: {
-            ...restoredProfile.context,
-            equipment: profile.context.equipment,
-            partnerAvailable: profile.context.partnerAvailable,
-            healthStatus: profile.context.healthStatus,
-            weeklyExerciseIds: preserveCurrentChoices ? profile.context.weeklyExerciseIds : previous.context?.weeklyExerciseIds || [],
-          },
-        });
-      }
-      setStep(0);
-      setStage('questionnaire');
-      setError('');
-      setAiFailed(false);
-    } catch {
-      setError(en ? 'Choose a valid future range of 1–28 days.' : '請選擇今天起 1–28 天的有效日期範圍。');
-    }
   };
 
   const cancelGeneration = () => {
@@ -575,16 +539,13 @@ export default function PeriodWorkspace({
     }
   };
 
-  const saveInlineKey = () => {
-    const trimmed = inlineKeyInput.trim();
-    if (!trimmed) return;
+  const saveInlineKey = trimmed => {
     const saved = onSaveKey ? onSaveKey(trimmed) : writeStorage('gemini_byok_key', trimmed);
     if (saved !== false) {
-      setInlineKeyInput('');
-      setShowKeyEditor(false);
       setError('');
       setAiFailed(false);
     }
+    return saved;
   };
 
   const choices = preview
@@ -610,19 +571,6 @@ export default function PeriodWorkspace({
     () => estimateDailyRequiredMinutes(exercises, profile.context),
     [exercises, profile.context],
   );
-  const dailyRequiredOptions = useMemo(() => {
-    const lockedSet = new Set(DAILY_WARMUP_IDS);
-    const weeklySet = new Set(profile.context?.weeklyExerciseIds || []);
-    const q = requiredQuery.trim().toLowerCase();
-    const entries = Object.entries(aiEligible)
-      .filter(([id, ex]) => !ex.legacySequence && ex.active !== false && !ex.deleted && !(dailyRequiredWarmup && lockedSet.has(id)))
-      .filter(([id, ex]) => !q || [id, ex.name, ...(ex.aliases || []), ex.category || ''].join(' ').toLowerCase().includes(q));
-    entries.sort(([idA, exA], [idB, exB]) => {
-      const score = (id, ex) => (dailyRequiredIds.includes(id) ? 0 : weeklySet.has(id) ? 1 : ['warmup', 'recovery', 'core'].includes(ex.category) ? 2 : ex.priority ? 3 : 4);
-      return score(idA, exA) - score(idB, exB) || String(exA.name || idA).localeCompare(String(exB.name || idB));
-    });
-    return entries.slice(0, q ? 12 : 6);
-  }, [aiEligible, dailyRequiredIds, dailyRequiredWarmup, profile.context?.weeklyExerciseIds, requiredQuery]);
 
   const toggleDailyRequiredWarmup = checked => update('context', previous => ({
     ...previous,
@@ -641,8 +589,10 @@ export default function PeriodWorkspace({
   const replan = () => {
     if (range.from < today) setRange(defaultPlanningRange(today));
     setPreview(null);
-    setStage('range');
-    setStep(0);
+    setError('');
+    setAiFailed(false);
+    setStage('questionnaire');
+    window.scrollTo({ top: 0 });
   };
 
   const choiceReport = choices.length > 0 ? (
@@ -686,283 +636,9 @@ export default function PeriodWorkspace({
     </p>
   ) : null;
 
-  const aiModePanel = (
-    <section className="period-mode-panel" data-testid="period-planner-mode">
-      <div className="period-mode-header">
-        <strong>{en ? 'Planning engine' : '選擇排課方式'}</strong>
-        <span className="text-xs text-slate-500">
-          {plannerMode === 'ai'
-            ? (dailyRequiredWarmup
-              ? (en ? 'Personalized AI + daily must-haves + coach report' : 'AI 個人化編排＋每日必須鎖定＋教練總結與圖表')
-              : (en ? 'Personalized AI + custom warm-up + coach report' : 'AI 個人化編排＋自訂暖身＋教練總結與圖表'))
-            : (en ? 'Instant deterministic rules + visual charts' : '即時免費規則排課＋統計圖表')}
-        </span>
-      </div>
-      <div className="period-mode-switch" role="group" aria-label={en ? 'Planning engine' : '排課引擎'}>
-        <button
-          type="button"
-          data-testid="mode-template"
-          aria-pressed={plannerMode === 'template'}
-          disabled={busy}
-          onClick={() => switchMode('template')}
-        >
-          <SlidersHorizontal size={16} />
-          {en ? 'Free Rules' : '免費規則排課'}
-        </button>
-        <button
-          type="button"
-          data-testid="mode-ai"
-          aria-pressed={plannerMode === 'ai'}
-          disabled={busy}
-          onClick={() => switchMode('ai')}
-        >
-          <Sparkles size={16} />
-          {en ? 'AI Coach' : 'AI 教練排課'}
-        </button>
-      </div>
-
-      {plannerMode === 'ai' && (
-        <div className="period-ai-auth-box" data-testid="period-ai-auth">
-          {aiMember?.active ? (
-            <>
-              <span className="period-ai-member-badge" data-testid="ai-member-badge">
-                <Crown size={15} />
-                {en ? 'Member Cloud AI Active · No API Key Needed' : '會員專屬雲端 AI 已啟用 · 免填 API Key'}
-              </span>
-              <div className="period-ai-controls">
-                <label className="text-xs flex items-center gap-2">
-                  <span>{en ? 'Model' : '模型'}</span>
-                  <select
-                    data-testid="period-ai-model"
-                    disabled={busy}
-                    value={activeModel}
-                    onChange={event => onSelectModel?.(event.target.value)}
-                  >
-                    {DEFAULT_AI_MODELS.map(item => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={preferOwnKey}
-                    disabled={busy}
-                    onChange={event => setPreferOwnKey(event.target.checked)}
-                  />
-                  {en ? 'Use my own API key instead' : '改用我自己本機的 Google API Key'}
-                </label>
-              </div>
-            </>
-          ) : null}
-
-          {(!aiMember?.active || preferOwnKey) && (
-            <>
-              {apiKey && !showKeyEditor ? (
-                <div className="period-ai-controls">
-                  <span className="text-xs font-semibold text-sky-800 inline-flex items-center gap-1" data-testid="period-byok-ready">
-                    <KeyRound size={14} />
-                    {en
-                      ? `Saved browser key (${apiKey.trim().length > 8 ? `${apiKey.trim().slice(0, 4)}…${apiKey.trim().slice(-4)}` : '••••'})`
-                      : `已連結本機 API Key（${apiKey.trim().length > 8 ? `${apiKey.trim().slice(0, 4)}…${apiKey.trim().slice(-4)}` : '••••'}）`}
-                  </span>
-                  <select
-                    data-testid="period-ai-model"
-                    disabled={busy}
-                    value={activeModel}
-                    onChange={event => onSelectModel?.(event.target.value)}
-                  >
-                    {availableModels.map(item => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="text-link text-xs"
-                    disabled={busy}
-                    onClick={() => setShowKeyEditor(true)}
-                  >
-                    {en ? 'Change key' : '更換金鑰'}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2" data-testid="period-inline-key-box">
-                  <p className="text-xs text-slate-600 m-0">
-                    {en
-                      ? 'Paste your Google AI Studio API Key (stored only in this browser, never uploaded to Firestore).'
-                      : '貼上你的 Google AI Studio API Key（僅保存在此瀏覽器，不會上傳至雲端資料庫）。'}
-                    {!uid && onSignIn && (
-                      <>
-                        {' '}
-                        <button type="button" className="text-link text-xs" onClick={onSignIn}>
-                          {en ? 'Active member? Sign in' : '已是會員？前往登入'}
-                        </button>
-                      </>
-                    )}
-                  </p>
-                  <div className="period-ai-key-row">
-                    <input
-                      type="password"
-                      data-testid="period-inline-key-input"
-                      value={inlineKeyInput}
-                      onChange={event => setInlineKeyInput(event.target.value)}
-                      placeholder={en ? 'AIza... Google API Key' : '貼上 AIza... Google API Key'}
-                      aria-label="Google API Key"
-                    />
-                    <button
-                      type="button"
-                      data-testid="period-inline-key-save"
-                      className="button-primary"
-                      disabled={!inlineKeyInput.trim()}
-                      onClick={saveInlineKey}
-                    >
-                      {en ? 'Save key' : '儲存金鑰'}
-                    </button>
-                    {apiKey && (
-                      <button
-                        type="button"
-                        className="button-secondary"
-                        onClick={() => setShowKeyEditor(false)}
-                      >
-                        {en ? 'Cancel' : '取消'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          <div className="period-daily-required" data-testid="period-daily-required">
-            <div className="period-daily-required-head">
-              <span className="period-daily-required-title">
-                <Pin size={14} />
-                {en ? 'Daily must-haves' : '每日必須設定'}
-              </span>
-              <span
-                className={`period-daily-required-budget ${requiredMinutes > Number(profile.time || 30) ? 'is-over' : ''}`}
-                data-testid="daily-required-budget"
-              >
-                {en
-                  ? `~${requiredMinutes} / ${profile.time} min`
-                  : `約占 ${requiredMinutes} / ${profile.time} 分鐘`}
-              </span>
-            </div>
-
-            <label className="period-daily-warmup-toggle">
-              <input
-                type="checkbox"
-                data-testid="daily-required-warmup-toggle"
-                checked={dailyRequiredWarmup}
-                disabled={busy}
-                onChange={event => toggleDailyRequiredWarmup(event.target.checked)}
-              />
-              <span>
-                <strong>{en ? '8-movement dynamic stretch (required warm-up)' : '八段動態拉伸為每日暖身必須'}</strong>
-                <small>
-                  {en
-                    ? `Auto-locked at the start of every training & recovery day (8 tracked items, ~${warmupCost} min). Uncheck to let AI design custom warm-ups.`
-                    : `自動鎖定於每個訓練與恢復日開頭（8 項獨立紀錄，約 ${warmupCost} 分鐘）；取消勾選則由 AI 自由安排暖身。`}
-                </small>
-              </span>
-            </label>
-
-            {dailyRequiredWarmup && Number(profile.time || 30) <= warmupCost + 1 && (
-              <p className="period-daily-required-warn" role="status">
-                {en
-                  ? `Your daily limit (${profile.time} min) is tight for the ~${warmupCost}-min warm-up; short days will automatically switch to a lighter warm-up.`
-                  : `目前每日時間上限（${profile.time} 分鐘）偏短，不足容納約 ${warmupCost} 分鐘的八段拉伸時，系統會自動改為精簡暖身。`}
-              </p>
-            )}
-
-            {dailyRequiredIds.length > 0 && (
-              <div className="period-daily-required-chips" data-testid="daily-required-chips">
-                {dailyRequiredIds.map(id => {
-                  const unavailable = !Object.hasOwn(aiEligible, id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      disabled={busy}
-                      data-testid={`daily-required-chip-${id}`}
-                      className={`period-daily-chip ${unavailable ? 'is-muted' : ''}`}
-                      onClick={() => toggleDailyRequiredExercise(id)}
-                      aria-label={en ? `Remove ${exercises[id]?.name || id}` : `移除每日必須 ${exercises[id]?.name || id}`}
-                    >
-                      <span>{exercises[id]?.name || id}{unavailable ? (en ? ' (ineligible)' : '（目前條件不符）') : ''}</span>
-                      <X size={14} />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <details className="period-daily-required-picker" data-testid="daily-required-picker">
-              <summary>
-                <Plus size={14} />
-                {en
-                  ? `Pin extra daily must-have exercises (${dailyRequiredIds.length}/${MAX_DAILY_REQUIRED})`
-                  : `追加其他每日必須動作（選填，${dailyRequiredIds.length}/${MAX_DAILY_REQUIRED}）`}
-              </summary>
-              <div className="period-daily-picker-body">
-                <input
-                  type="search"
-                  data-testid="daily-required-search"
-                  value={requiredQuery}
-                  disabled={busy}
-                  onChange={event => setRequiredQuery(event.target.value)}
-                  placeholder={en ? 'Search eligible exercises (e.g. dead bug, plank, stretch)…' : '搜尋符合資格的動作（例如：死蟲、棒式、前鋸肌、伸展）…'}
-                  aria-label={en ? 'Search daily must-have exercises' : '搜尋每日必須動作'}
-                />
-                <div className="period-daily-option-grid">
-                  {dailyRequiredOptions.map(([id, ex]) => {
-                    const selected = dailyRequiredIds.includes(id);
-                    const limitReached = !selected && dailyRequiredIds.length >= MAX_DAILY_REQUIRED;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        data-testid={`daily-required-option-${id}`}
-                        aria-pressed={selected}
-                        disabled={busy || limitReached}
-                        onClick={() => toggleDailyRequiredExercise(id)}
-                        className={`period-daily-option ${selected ? 'is-selected' : ''}`}
-                      >
-                        <span>{ex.name}</span>
-                        <span className="period-daily-option-badge">
-                          {selected ? (en ? 'Pinned' : '已鎖定') : (en ? 'Pin' : '設為必須')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {dailyRequiredOptions.length === 0 && (
-                    <p className="text-xs text-slate-500 m-0">
-                      {en ? 'No matching eligible exercises found.' : '找不到符合目前器材與健康條件的動作。'}
-                    </p>
-                  )}
-                </div>
-                <p className="text-xs text-slate-500 m-0">
-                  {en
-                    ? 'Pinned exercises are included on every training day (mobility/stretches also carry over to recovery days) while still respecting your daily time limit and safety rules.'
-                    : '設為必須的動作會鎖定排入每個訓練日（安全活動度／伸展亦會配合恢復日），並仍嚴格遵守每日時間上限與安全規則。'}
-                </p>
-              </div>
-            </details>
-          </div>
-
-          <p className="text-xs text-slate-500 m-0">
-            {en
-              ? 'AI planning sends your preferences, eligible exercise list and de-identified 28-day training summary to Google Gemini.'
-              : 'AI 排課會將本次條件、符合資格的動作清單與近 28 天去識別化訓練摘要傳送至 Google Gemini。'}
-          </p>
-        </div>
-      )}
-    </section>
-  );
-
   return (
     <section
-      className={`period-workspace ${stage === 'overview' || stage === 'preview' ? 'max-w-3xl mx-auto' : 'setup-card'}`}
+      className={`period-workspace ${stage === 'overview' || stage === 'preview' ? 'max-w-3xl mx-auto' : 'quick-plan-shell'}`}
       data-stage={stage}
       data-testid="period-workspace"
     >
@@ -1028,56 +704,68 @@ export default function PeriodWorkspace({
         </div>
       )}
 
-      {stage === 'range' && (
-        <PlanningRange range={range} onChange={changeRange} today={today} disabled={busy} onContinue={continueRange} lang={lang} />
-      )}
-
       {stage === 'questionnaire' && (
         <>
-          <header className="period-auto-heading">
-            <h2>{en ? 'Plan your next training block' : '一起安排這次訓練'}</h2>
-            <div>
-              <p>{range.from} — {range.to}</p>
-              <button type="button" disabled={busy} className="text-link" onClick={() => setStage('range')}>
-                {en ? 'Change dates' : '修改日期'}
-              </button>
-            </div>
+          <header className="quick-plan-header">
+            <h2>{en ? 'Plan your next training block' : '快速規劃下一段課表'}</h2>
             <p>
-              {plannerMode === 'ai'
-                ? (en ? 'AI Coach period planning · review before applying' : 'AI 教練日期排課 · 檢視總結與圖表後才會套用')
-                : (en ? 'Free template plan · review before applying' : '免費固定規則排課 · 檢查後才會套用')}
+              {en
+                ? 'Set dates, weekly rhythm, and body status on one page — review before applying.'
+                : '一頁設定日期、排程與身體狀態，預覽確認後才會套用。'}
             </p>
           </header>
-          {aiModePanel}
-          <Onboarding
+          <QuickPlanForm
             range={range}
+            onChangeRange={changeRange}
+            today={today}
             lang={lang}
             t={questionnaireT}
             exercises={exercises}
             available={available}
+            profile={profile}
+            onUpdateProfile={update}
             onToggleWeekly={onToggleWeekly}
-            step={step}
-            onStepChange={setStep}
-            mode={plannerMode === 'ai' ? 'byok' : 'template'}
-            context={profile.context}
-            setContext={value => update('context', value)}
-            focus={profile.focus}
-            setFocus={value => update('focus', value)}
-            time={profile.time}
-            setTime={value => update('time', value)}
-            goal={profile.goal}
-            setGoal={value => update('goal', value)}
-            message={message}
-            setMessage={setMessage}
-            generating={busy}
+            plannerMode={plannerMode}
+            onSwitchMode={switchMode}
+            busy={busy}
             onGenerate={() => generate()}
+            message={message}
+            onChangeMessage={setMessage}
+            uid={uid}
+            apiKey={apiKey}
+            onSaveKey={saveInlineKey}
+            model={activeModel}
+            availableModels={availableModels}
+            onSelectModel={onSelectModel}
+            aiMember={aiMember}
+            usingMemberProxy={usingMemberProxy}
+            preferOwnKey={preferOwnKey}
+            onTogglePreferOwnKey={setPreferOwnKey}
+            onSignIn={onSignIn}
+            dailyRequiredWarmup={dailyRequiredWarmup}
+            dailyRequiredIds={dailyRequiredIds}
+            aiEligible={aiEligible}
+            warmupCost={warmupCost}
+            requiredMinutes={requiredMinutes}
+            onToggleDailyRequiredWarmup={toggleDailyRequiredWarmup}
+            onToggleDailyRequiredExercise={toggleDailyRequiredExercise}
           />
         </>
       )}
 
       {(stage === 'preview' || stage === 'overview') && preview && (
         <PeriodPlanPreview
-          onAdjust={stage === 'preview' ? next => { setPreview(null); setStage('questionnaire'); setStep(next); window.scrollTo({ top: 0 }); } : undefined}
+          onAdjust={stage === 'preview' ? section => {
+            setPreview(null);
+            setStage('questionnaire');
+            requestAnimationFrame(() => {
+              const target = document.querySelector(
+                section === 1 ? '[data-testid="quick-plan-body"]' : '[data-testid="quick-plan-schedule"]',
+              );
+              if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              else window.scrollTo({ top: 0 });
+            });
+          } : undefined}
           preview={preview}
           choiceReport={choiceReport}
           choiceSummary={choiceSummary}
@@ -1085,7 +773,7 @@ export default function PeriodWorkspace({
           t={t}
           exercises={exercises}
           today={today}
-          onBack={stage === 'preview' ? () => { setStage('questionnaire'); setStep(2); } : undefined}
+          onBack={stage === 'preview' ? () => { setStage('questionnaire'); window.scrollTo({ top: 0 }); } : undefined}
           onApply={stage === 'preview' ? apply : undefined}
           onRefine={stage === 'preview' ? refinePreview : undefined}
           onSaveWorkout={onSaveWorkout}
