@@ -6,7 +6,7 @@ import { auth, db } from './firebase.js';
 import { userCollection, userDoc } from './userPaths.js';
 import { dateForWeekDay, getWeekString, localDate } from '../domain/dates.js';
 import { enumeratePeriodDates, normalizePlanningRange, sanitizePeriodSession } from '../domain/periodPlanning.js';
-import { createWeeklyIntent } from '../domain/trainingPreferences.js';
+import { cloudSafeWeeklyIntent, createWeeklyIntent } from '../domain/trainingPreferences.js';
 import { validateAssignmentConsent } from '../domain/planAssignments.js';
 import { getRecordedExerciseIds, mergePreservingRecordedExercises } from '../domain/singleDayEdit.js';
 import { exerciseKey, resolveExerciseId } from '../domain/training.js';
@@ -185,7 +185,7 @@ export async function applyPeriodPlan(uid, { range: requestedRange, sessions, pr
   if (new Set(clean.map(session => session.date)).size !== targets.length || clean.some(session => !targets.includes(session.date))) throw new Error('INVALID_PERIOD_PLAN');
   const id = periodId || `${range.from}_${range.to}_${globalThis.crypto.randomUUID()}`;
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(id)) throw new Error('INVALID_PERIOD_ID');
-  const intent = createWeeklyIntent(profile.context || {}, profile.focus, profile.time || 30);
+  const intent = cloudSafeWeeklyIntent(createWeeklyIntent(profile.context || {}, profile.focus, profile.time || 30));
   return runTransaction(db, async transaction => {
     const keys = new Set(Object.keys(expectedState.documents));
     for (const session of clean) for (const exerciseId of session.routine) keys.add(keyFor('trainingLogs', `${session.week}-D${session.day}-${exerciseId}`));
@@ -268,7 +268,7 @@ export async function saveSingleDaySession(uid, date, session, { exercises = {},
   if (!date || date < today) throw new Error('MANUAL_PAST_DATE');
   const week = weekFor(date);
   const day = new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
-  const intent = createWeeklyIntent(profile.context || {}, profile.focus, profile.time || 30);
+  const intent = cloudSafeWeeklyIntent(createWeeklyIntent(profile.context || {}, profile.focus, profile.time || 30));
 
   return runTransaction(db, async transaction => {
     const sessionRef = userDoc(uid, 'dateSessions', date);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogExercises } from '../../src/domain/exerciseCatalog.js';
 import { normalizePlanningContext } from '../../src/domain/planning.js';
-import { createWeeklyIntent, normalizeWeeklyIntent, MAX_TARGET_REGIONS } from '../../src/domain/trainingPreferences.js';
+import { cloudSafeWeeklyIntent, CLOUD_WEEKLY_INTENT_TARGETS, createWeeklyIntent, normalizeWeeklyIntent, MAX_TARGET_REGIONS, TARGET_REGIONS } from '../../src/domain/trainingPreferences.js';
 import { generatePeriodPlan } from '../../src/domain/periodPlanning.js';
 import { trainingTargetReport, matchesTrainingTarget } from '../../src/domain/trainingTargets.js';
 import { estimateSessionMinutes } from '../../src/domain/sessions.js';
@@ -21,17 +21,33 @@ const context = { healthStatus: 'unrestricted', equipment: ['dumbbell', 'band', 
 const make = (targetRegions, patch = {}, to = '2026-10-23', time = 35) => generatePeriodPlan(exercises, { time, context: { ...context, targetRegions, ...patch } }, { from: '2026-10-19', to }, { today: '2026-10-19' });
 const workSets = result => result.sessions.flatMap(day => day.prescriptions).filter(dose => ['strength', 'accessory'].includes(dose.phase)).reduce((sum, dose) => sum + dose.sets, 0);
 
-test('four fine priorities survive normalization and bounded intent; old priorities and soreness/stiffness caps stay compatible', () => {
-  const targetRegions = ['serratus', 'rotator_cuff', 'glutes', 'calves'];
+test('multiple fine and athletic priorities survive normalization; cloudSafeWeeklyIntent keeps Firestore writes backward-compatible', () => {
+  const targetRegions = ['power', 'chest', 'back', 'shoulder', 'serratus', 'rotator_cuff', 'glutes', 'calves'];
   const profile = normalizePlanningContext({ ...context, targetRegions: [...targetRegions, 'fake', 'serratus'], stiffnessRegions: ['hip', 'ankle', 'thoracic'], sorenessRegions: ['legs', 'calf', 'upper'] });
-  assert.equal(MAX_TARGET_REGIONS, 4); assert.deepEqual(profile.targetRegions, targetRegions);
+  assert.equal(MAX_TARGET_REGIONS, TARGET_REGIONS.length);
+  assert.equal(profile.targetRegions.length, 8);
+  for (const r of targetRegions) assert.ok(profile.targetRegions.includes(r));
   assert.equal(profile.stiffnessRegions.length, 2); assert.equal(profile.sorenessRegions.length, 2);
   const intent = createWeeklyIntent(profile);
   assert.deepEqual(normalizeWeeklyIntent(intent), intent);
   assert.deepEqual(normalizeWeeklyIntent(createWeeklyIntent({ targetRegions: ['upper', 'core'] })).targetRegions, ['upper', 'core']);
-  for (const targetRegions of [['serratus', 'fake'], ['serratus', 'serratus'], ['legs', 'upper', 'core', 'serratus', 'calves']]) assert.equal(normalizeWeeklyIntent({ ...intent, targetRegions }), null);
-  assert.equal(normalizeTrialInput({ dailyTime: 35, lang: 'zh', context: profile }, normalizePlanningContext, EQUIPMENT).context.targetRegions.length, 4);
-  assert.throws(() => normalizeTrialInput({ dailyTime: 35, context: { targetRegions: ['legs', 'upper', 'core', 'serratus', 'calves'] } }, normalizePlanningContext, EQUIPMENT), /AI_TRIAL_INVALID_INPUT/);
+  for (const bad of [['serratus', 'fake'], ['serratus', 'serratus']]) assert.equal(normalizeWeeklyIntent({ ...intent, targetRegions: bad }), null);
+  assert.equal(normalizeTrialInput({ dailyTime: 35, lang: 'zh', context: profile }, normalizePlanningContext, EQUIPMENT).context.targetRegions.length, 8);
+  assert.throws(() => normalizeTrialInput({ dailyTime: 35, context: { targetRegions: ['serratus', 'fake'] } }, normalizePlanningContext, EQUIPMENT), /AI_TRIAL_INVALID_INPUT/);
+
+  // Cloud projection caps targetRegions to <= 4 legacy Firestore rules keys
+  const cloudIntent = cloudSafeWeeklyIntent(intent);
+  assert.ok(cloudIntent.targetRegions.length <= 4);
+  assert.ok(cloudIntent.targetRegions.every(r => CLOUD_WEEKLY_INTENT_TARGETS.includes(r)));
+
+  // New regions match real catalog exercises
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('shoulder', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('arms', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('hip', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('ankle', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('thoracic', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('power', id, ex)));
+  assert.ok(Object.entries(exercises).some(([id, ex]) => matchesTrainingTarget('conditioning', id, ex)));
 });
 
 test('serratus selection assigns a real specific accessory while preserving the stretching flow and basic strength patterns', () => {
@@ -100,8 +116,8 @@ test('fine priorities affect recommendations and AI context without leaking into
   const ids = recommendWeeklyChoices(exercises, profile, 'balanced', manualPlanningExercises(exercises, profile));
   assert.ok(ids.indexOf('bf_C07') < ids.indexOf('bf_C11'));
   const prompt = buildPlanningPrompt({ context: profile, availableExercises: exercises, dailyTime: 35 });
-  assert.ok(prompt.includes('最多四項')); assert.ok(prompt.includes('不能把一般推胸或Y/T暖身啟動宣稱成已排專項肌力'));
-  for (const lang of ['zh', 'en']) assert.ok(Buffer.byteLength(buildPlanningPrompt({ context: { ...context, targetRegions: ['serratus', 'rotator_cuff', 'calves', 'glutes'] }, availableExercises: catalogExercises(lang), dailyTime: 35, lang })) < 60000, 'target metadata stays within the hosted prompt bound');
+  assert.ok(prompt.includes('可複選多項')); assert.ok(prompt.includes('不能把一般推胸或Y/T暖身啟動宣稱成已排專項肌力'));
+  for (const lang of ['zh', 'en']) assert.ok(Buffer.byteLength(buildPlanningPrompt({ context: { ...context, targetRegions: ['chest', 'back', 'shoulder', 'serratus', 'rotator_cuff', 'calves', 'glutes', 'power'] }, availableExercises: catalogExercises(lang), dailyTime: 35, lang })) < 60000, 'target metadata stays within the hosted prompt bound');
   const share = createSharePayload(make(['serratus']).sessions[0]);
   assert.equal(Object.hasOwn(share, 'weeklyIntent'), false); assert.equal(Object.hasOwn(share, 'targetRegions'), false);
 });

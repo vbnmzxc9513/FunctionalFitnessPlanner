@@ -7,6 +7,7 @@ import { userDoc, userCollection } from './userPaths.js';
 import { captureWorkoutTemplate, importSavedWorkoutTemplates } from './workoutRepository.js';
 import { dateDoseKeys, dateDoseRecord } from '../domain/dateDoseStorage.js';
 import { LEGACY_MAX_DAY_EXERCISES } from '../domain/plannerLimits.js';
+import { cloudSafeWeeklyIntent } from '../domain/trainingPreferences.js';
 export { userDoc, userCollection } from './userPaths.js';
 
 export function weekHistoryStart(week, weeks) {
@@ -61,8 +62,10 @@ export async function savePlan(uid, week, plan, fallback, restore = false, expec
       previousProgress.completed?.[key] && previousProgress.completedAt?.[key] || localDate()]));
     writeTrainingPreview(transaction, trainingEntries);
     writePlanDays(transaction, uid, week, next.schedule);
+    const sanitizedNext = next.weeklyIntent ? { ...withoutPrevious(next), weeklyIntent: cloudSafeWeeklyIntent(next.weeklyIntent) } : withoutPrevious(next);
+    const sanitizedCurrent = current?.weeklyIntent ? { ...withoutPrevious(current), weeklyIntent: cloudSafeWeeklyIntent(current.weeklyIntent) } : withoutPrevious(current);
     // Preserve completions as training history. The active plan alone determines its percentage.
-    transaction.set(planRef, { ...withoutPrevious(next), previous: withoutPrevious(current), validationVersion: 1, revision: (current.revision || 0) + 1, savedAt: serverTimestamp() });
+    transaction.set(planRef, { ...sanitizedNext, previous: sanitizedCurrent, validationVersion: 1, revision: (current.revision || 0) + 1, savedAt: serverTimestamp() });
     transaction.set(progressRef, { scheduleSnapshot: next.schedule, totalExercises, schemaVersion: 2,
       ...(Object.keys(completed).length ? { completed, completedAt } : {}) }, { merge: true });
   });

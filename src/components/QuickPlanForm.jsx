@@ -20,6 +20,7 @@ import { enumeratePeriodDates, normalizePlanningRange } from '../domain/periodPl
 import {
   BASIC_TARGET_REGIONS,
   MAX_TARGET_REGIONS,
+  QUICK_TARGET_REGIONS,
   SORENESS_REGIONS,
   STIFFNESS_REGIONS,
   TARGET_GROUPS,
@@ -196,8 +197,20 @@ export default function QuickPlanForm({
   const bodyMood = deriveBodyMood(context);
 
   const detailedSelectedCount = targetRegions.filter(
-    region => !BASIC_TARGET_REGIONS.includes(region),
+    region => !QUICK_TARGET_REGIONS.includes(region),
   ).length;
+
+  const extraTargetGroups = useMemo(() => {
+    const quickSet = new Set(QUICK_TARGET_REGIONS);
+    const upperExtra = TARGET_GROUPS.find(g => g.key === 'upper')?.regions.filter(r => !quickSet.has(r)) || [];
+    const lowerExtra = TARGET_GROUPS.find(g => g.key === 'lower')?.regions.filter(r => !quickSet.has(r)) || [];
+    const broadExtra = BASIC_TARGET_REGIONS.filter(r => !quickSet.has(r));
+    return [
+      { key: 'upper', title: t('targetGroup_upper'), regions: upperExtra },
+      { key: 'lower', title: t('targetGroup_lower'), regions: lowerExtra },
+      { key: 'broad', title: en ? 'Overall & stamina' : '整體肌群與體能', regions: broadExtra },
+    ].filter(group => group.regions.length > 0);
+  }, [en, t]);
 
   const advancedChips = useMemo(
     () => summarizeAdvancedSettings({
@@ -686,17 +699,31 @@ export default function QuickPlanForm({
 
         <div>
           <p className="qpf-sublabel">
-            <span>{en ? 'Priority areas (optional, max 4)' : '想加強部位（選填，最多 4 項）'}</span>
+            <span>{en ? 'Priority areas (optional, multi-select)' : '想加強部位（選填，可複選）'}</span>
             {targetRegions.length > 0 && (
-              <span className="qpf-count-pill">
-                {targetRegions.length} / {MAX_TARGET_REGIONS}
+              <span className="inline-flex items-center gap-2">
+                <span className="qpf-count-pill">
+                  {en ? `${targetRegions.length} selected` : `已選 ${targetRegions.length} 項`}
+                </span>
+                <button
+                  type="button"
+                  className="qpf-inline-link"
+                  disabled={busy}
+                  onClick={() => updateContext({ targetRegions: [] })}
+                >
+                  {en ? 'Clear' : '清除'}
+                </button>
               </span>
             )}
           </p>
+          <p className="text-xs text-slate-500 mt-0 mb-2 leading-relaxed">
+            {en
+              ? 'Select as many as you like — Coach will prioritize and rotate them based on your recent progress, body metrics, and recovery status.'
+              : '可自由複選多個部位；教練會綜合你的近期進度、體態與身體狀態做取捨與輪替，不會硬塞超時。'}
+          </p>
           <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Priority areas' : '想加強部位'}>
-            {BASIC_TARGET_REGIONS.map(region => {
+            {QUICK_TARGET_REGIONS.map(region => {
               const selected = targetRegions.includes(region);
-              const disabled = busy || (!selected && targetRegions.length >= MAX_TARGET_REGIONS);
               return (
                 <button
                   key={region}
@@ -704,7 +731,7 @@ export default function QuickPlanForm({
                   data-target-region={region}
                   className="qpf-chip"
                   aria-pressed={selected}
-                  disabled={disabled}
+                  disabled={busy}
                   onClick={() => toggleRegion('targetRegions', region, MAX_TARGET_REGIONS)}
                 >
                   {t(`targetRegions_${region}`)}
@@ -715,6 +742,7 @@ export default function QuickPlanForm({
 
           <button
             type="button"
+            data-testid="more-target-regions-toggle"
             className="qpf-more-toggle"
             aria-expanded={showMoreTargets}
             disabled={busy}
@@ -725,19 +753,18 @@ export default function QuickPlanForm({
               style={{ transform: showMoreTargets ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
               aria-hidden="true"
             />
-            {en ? 'More specific muscles' : '更多細分部位'}
+            {en ? 'More specific & badminton areas' : '更多羽球細分與功能部位'}
             {detailedSelectedCount > 0 && ` (${detailedSelectedCount})`}
           </button>
 
           {showMoreTargets && (
             <div className="qpf-subtargets">
-              {TARGET_GROUPS.map(group => (
+              {extraTargetGroups.map(group => (
                 <div key={group.key}>
-                  <p className="qpf-subtarget-group-title">{t(`targetGroup_${group.key}`)}</p>
+                  <p className="qpf-subtarget-group-title">{group.title}</p>
                   <div className="qpf-chip-wrap">
                     {group.regions.map(region => {
                       const selected = targetRegions.includes(region);
-                      const disabled = busy || (!selected && targetRegions.length >= MAX_TARGET_REGIONS);
                       return (
                         <button
                           key={region}
@@ -745,7 +772,7 @@ export default function QuickPlanForm({
                           data-target-region={region}
                           className="qpf-chip"
                           aria-pressed={selected}
-                          disabled={disabled}
+                          disabled={busy}
                           onClick={() => toggleRegion('targetRegions', region, MAX_TARGET_REGIONS)}
                         >
                           {t(`targetRegions_${region}`)}
