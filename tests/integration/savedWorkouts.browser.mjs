@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -49,7 +51,8 @@ window.setContractUid=uid=>{window.contractUid=uid;root.render(React.createEleme
 window.renderContractDialog=(identity,sourceItem=null)=>{const store={scopeKey:identity,scope:'device',loaded:true,items:[],create(input){window.dialogInput=input;return new Promise(resolve=>window.resolveDialog=resolve)},update(id,input,revision){window.dialogInput={id,...input,revision};return new Promise(resolve=>window.resolveDialog=resolve)}};
 root.render(React.createElement(SaveWorkoutDialog,{store,day,exercises,sourceItem,lang:'zh',onSaved:item=>window.savedCallbacks=(window.savedCallbacks||[]).concat(identity+':'+item.id),onClose:()=>window.closedCallbacks=(window.closedCallbacks||[]).concat(identity)}))};
 </script></body></html>`;
-const server = await createServer({ configFile: false, root: process.cwd(), base: '/', plugins: [react(), tailwindcss(), {
+const cacheDir = resolve(`node_modules/.vite-saved-workouts-${process.pid}`);
+const server = await createServer({ configFile: false, root: process.cwd(), cacheDir, base: '/', optimizeDeps: { include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'lucide-react', 'firebase/app', 'firebase/app-check', 'firebase/auth', 'firebase/firestore', 'firebase/functions', 'react-markdown', 'recharts'] }, plugins: [react(), tailwindcss(), {
   name: 'saved-workouts-test-page',
   resolveId(source) { if (source === '/__workout-repository-mock.js') return '\0saved-workout-contract-repository'; },
   load(id) { if (id === '\0saved-workout-contract-repository') return 'export const createWorkoutRepository = uid => window.makeRepository(uid);'; },
@@ -62,7 +65,7 @@ const server = await createServer({ configFile: false, root: process.cwd(), base
     if (!content) return next();
     res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml(req.url, content));
   }); },
-}], server: { host: '127.0.0.1', port: 0, strictPort: false } });
+}], server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null } });
 await server.listen();
 const browser = await puppeteer.launch({ executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), headless: true, args: ['--no-sandbox'] });
 try {
@@ -83,7 +86,7 @@ try {
   const rows = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{"items":[]}').items, key);
   const open = async () => { await click('Open save'); await page.waitForSelector('dialog[open]'); };
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__saved-workouts-test.html`);
-  await page.waitForFunction(() => !document.body.innerText.includes('正在讀取收藏'));
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(item => item.innerText.trim() === 'Open save') && !document.body.innerText.includes('正在讀取收藏'));
   await open();
   await page.waitForSelector('[data-testid="save-workout-confirm"]');
   for (const width of [320, 390, 1440]) {
@@ -187,4 +190,4 @@ try {
   await page.waitForFunction(() => window.savedCallbacks?.length === 2);
   assert.deepEqual(errors, []);
   console.log('Saved workouts browser checks passed: persistence/reload, duplicate retry, stable rename, quota failure, confirmed deletion, external callbacks, scope masking, bilingual content and 44px controls at 320/390/1440; hook snapshot/write/delete ordering, stale revision/account isolation, arbitrary pinned subsets, modal callback isolation and advanced source updates.');
-} finally { await browser.close(); await server.close(); }
+} finally { await browser.close(); await server.close(); await rm(cacheDir, { recursive: true, force: true }); }

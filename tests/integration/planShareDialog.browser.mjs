@@ -18,12 +18,12 @@ import '/src/index.css';
 const root=createRoot(document.querySelector('#root'));
 window.sourceDays=structuredClone(DEFAULT_SCHEDULE_I18N.zh.slice(0,3));
 window.renderPlan=(extra={})=>root.render(React.createElement(Dialog,{days:window.sourceDays,name:'Public plan',onClose:()=>{},onSignIn:()=>window.signInClicked=true,...extra}));
-window.renderShared=(legacy=false,authLoading=false)=>root.render(React.createElement(SharedWorkout,{key:'shared-'+legacy+'-'+authLoading,payload:legacy?{day:shareDay(createSharePayload(DEFAULT_SCHEDULE_I18N.zh[0]))}:{payload:createPlanPayload([{...DEFAULT_SCHEDULE_I18N.zh[0],offset:0},{...DEFAULT_SCHEDULE_I18N.zh[2],offset:2}],{name:'Imported plan'})},today:'2026-10-19',localPeriod:null,onLocalPeriod:value=>window.savedPeriod=value,authLoading,onExit:()=>window.exits=(window.exits||0)+1}));
+window.renderShared=(legacy=false,authLoading=false)=>root.render(React.createElement(SharedWorkout,{key:'shared-'+legacy+'-'+authLoading,payload:legacy?{day:shareDay(createSharePayload(DEFAULT_SCHEDULE_I18N.zh[0]))}:{payload:createPlanPayload([{...DEFAULT_SCHEDULE_I18N.zh[0],routine:[...DEFAULT_SCHEDULE_I18N.zh[0].routine,'bf_G01'],offset:0},{...DEFAULT_SCHEDULE_I18N.zh[2],routine:[...DEFAULT_SCHEDULE_I18N.zh[2].routine,'bf_G01'],offset:2}],{name:'Imported plan'})},today:'2026-10-19',localPeriod:null,onLocalPeriod:value=>window.savedPeriod=value,authLoading,onExit:()=>window.exits=(window.exits||0)+1}));
 window.renderOldShared=()=>root.render(React.createElement(SharedWorkout,{key:'old-incomplete',payload:{day:shareDay(createSharePayload({routine:['bf_B01']}))},today:'2026-10-19',localPeriod:null,onLocalPeriod:()=>{},onExit:()=>{}}));
 window.renderPlan();
 </script></body></html>`;
 const cacheDir = resolve(`node_modules/.vite-plan-share-${process.pid}`);
-const server = await createServer({ configFile: false, root: process.cwd(), cacheDir, base: '/', plugins: [react(), tailwindcss(), {
+const server = await createServer({ configFile: false, root: process.cwd(), cacheDir, base: '/', optimizeDeps: { include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'lucide-react', 'firebase/app', 'firebase/app-check', 'firebase/auth', 'firebase/firestore', 'firebase/functions', 'react-markdown', 'recharts'] }, plugins: [react(), tailwindcss(), {
   name: 'plan-share-test-page', configureServer(server) { server.middlewares.use(async (req, res, next) => {
     if (req.url !== '/__share-test.html') return next();
     res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml('/__share-test.html', html));
@@ -94,7 +94,7 @@ try {
   // replacing the retired walk/run warmup with the eight independent movements.
   for (const date of ['2026-10-19', '2026-10-21']) {
     await page.click(`[data-testid="manual-tab-${date}"]`);
-    await page.click('[data-exercise-id="bf_A01"] button');
+    await page.click('[data-exercise-id="bf_G01"] button');
     await page.click('dialog[open] button[aria-label^="移除 "]');
     await page.click('[data-testid="combo-add-daily-warmup"]');
   }
@@ -102,9 +102,12 @@ try {
   await page.click('[data-testid="manual-tab-2026-10-19"]');
   await page.click('.combo-first-day-meta');
   await page.waitForFunction(() => document.querySelector('#manual-configuration').open && document.querySelector('#manual-configuration').closest('.manual-more').open);
-  const bandCheckbox = (await page.$$('#manual-configuration input[type="checkbox"]'))[1];
-  await bandCheckbox.evaluate(input => input.closest('label').scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await bandCheckbox.click(); await bandCheckbox.dispose();
+  const bandAlreadyChecked = await page.evaluate(() => document.querySelectorAll('#manual-configuration input[type="checkbox"]')[1].checked);
+  if (!bandAlreadyChecked) {
+    const bandCheckbox = (await page.$$('#manual-configuration input[type="checkbox"]'))[1];
+    await bandCheckbox.evaluate(input => input.closest('label').scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await bandCheckbox.click(); await bandCheckbox.dispose();
+  }
   await page.waitForFunction(() => document.querySelectorAll('#manual-configuration input[type="checkbox"]')[1].checked);
   await page.click('[data-testid="manual-add-content"]');
   await page.waitForSelector('[data-testid="quick-workout-picker"]');

@@ -23,8 +23,8 @@ const profile = { focus: 'strength', time: '240', context: { trainingDays: [1, 2
 const rangeFor = days => ({ from: today, to: shift(today, days - 1) });
 function sessionsFor(range) {
   const base = structuredClone(DEFAULT_SCHEDULE_I18N.zh[3]);
-  base.routine.splice(2, 0, 'bf_A02'); base.routine.push('bf_H03');
-  base.prescriptions.splice(2, 0, { id: 'bf_A02', ...EXERCISES_I18N.zh.bf_A02.prescription, phase: 'warmup' });
+  base.routine.splice(2, 0, 'bf_A10'); base.routine.push('bf_H03');
+  base.prescriptions.splice(2, 0, { id: 'bf_A10', ...EXERCISES_I18N.zh.bf_A10.prescription, phase: 'warmup' });
   base.prescriptions.push({ id: 'bf_H03', ...EXERCISES_I18N.zh.bf_H03.prescription, phase: 'cooldown' });
   return enumeratePeriodDates(range).map(date => ({ ...structuredClone(base), date, week: getWeekString(new Date(`${date}T12:00:00`)), day: new Date(`${date}T12:00:00`).getDay() || 7 }));
 }
@@ -79,7 +79,7 @@ test('28 dates and 224 independent doses in bounded chunks apply atomically with
 
 test('four detailed targets persist in native date sessions and cloud period summaries without exposing private notes', async () => {
   const range = rangeFor(2), sessions = sessionsFor(range), state = await loadPeriodState(uid, range);
-  const targetRegions = ['serratus', 'rotator_cuff', 'glutes', 'calves'];
+  const targetRegions = ['rotator_cuff', 'serratus', 'glutes', 'calves'];
   const result = await applyPeriodPlan(uid, { range, sessions, profile: { ...profile, context: { ...profile.context, targetRegions } }, expectedState: state.expectedState, conclusion: 'Fine priorities' });
   const period = (await getDoc(userDoc(uid, 'planningPeriods', result.periodId))).data();
   assert.deepEqual(period.weeklyIntent.targetRegions, targetRegions);
@@ -87,7 +87,8 @@ test('four detailed targets persist in native date sessions and cloud period sum
   assert.deepEqual(reloaded.sessionsByDate[today].weeklyIntent.targetRegions, targetRegions);
   assert.equal(JSON.stringify(period).includes('NEVER_STORE_THIS'), false);
   const ref = userDoc(uid, 'dateSessions', today), saved = (await getDoc(ref)).data();
-  await assertFails(setDoc(ref, { ...saved, weeklyIntent: { ...saved.weeklyIntent, targetRegions: [...targetRegions, 'core'] } }));
+  await assertSucceeds(setDoc(ref, { ...saved, weeklyIntent: { ...saved.weeklyIntent, targetRegions: [...targetRegions, 'core', 'chest', 'conditioning'] } }));
+  await assertFails(setDoc(ref, { ...saved, weeklyIntent: { ...saved.weeklyIntent, targetRegions: [...targetRegions, 'unknown_region'] } }));
 });
 
 test('malformed preparation rolls back the entire independent document batch; collections enforce owner and whitelists', async () => {

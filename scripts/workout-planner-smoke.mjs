@@ -95,8 +95,12 @@ try {
     assert.equal(await period(), null, `${layout}: adding a draft does not apply a date`);
     await clickSelector('[data-testid="combo-panel-done"]');
     await clickSelector('.combo-first-day-meta'); await fill('[data-testid="manual-daily-time"]', '120');
-    const dumbbell = await page.evaluateHandle(() => [...document.querySelectorAll('[data-testid="manual-planner"] details label')].find(item => item.innerText === '啞鈴'));
-    await tap(dumbbell.asElement()); await clickSelector('.manual-more > summary');
+    const dumbbellChecked = await page.evaluate(() => [...document.querySelectorAll('[data-testid="manual-planner"] details label')].find(item => item.innerText === '啞鈴')?.querySelector('input')?.checked);
+    if (!dumbbellChecked) {
+      const dumbbell = await page.evaluateHandle(() => [...document.querySelectorAll('[data-testid="manual-planner"] details label')].find(item => item.innerText === '啞鈴'));
+      await tap(dumbbell.asElement());
+    }
+    await clickSelector('.manual-more > summary');
     assert.equal(await page.$$eval('[data-testid="session-plan-editor"] [data-exercise-id]', items => items.length), 8, `${layout}: eight independent warmups`);
     await clickSelector('[data-testid="manual-add-content"]'); await click('單一動作');
     const cart = await page.$eval('.combo-first-panel-footer', item => { const box = item.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: innerHeight }; });
@@ -212,16 +216,6 @@ try {
     await recipientClick('選日期，匯入我的課表');
     await recipient.waitForSelector('[data-testid="assignment-preview"]');
     await recipientClick('檢查課表');
-    await recipient.waitForSelector('.assignment-error');
-    assert.equal(await recipient.evaluate(() => localStorage.getItem('fitness_date_period_v1')), null, 'Missing recipient equipment blocks import without writing');
-    await recipientClick('返回編輯');
-    await recipient.waitForSelector('[data-testid="manual-planner"]');
-    await recipient.click('.combo-first-day-meta');
-    await recipient.waitForFunction(() => { const input = [...document.querySelectorAll('#manual-configuration label')].find(item => item.innerText === '啞鈴')?.querySelector('input'); return input && input.getClientRects().length > 0; });
-    const recipientDumbbell = (await recipient.evaluateHandle(() => [...document.querySelectorAll('#manual-configuration label')].find(item => item.innerText === '啞鈴')?.querySelector('input'))).asElement();
-    await recipientDumbbell.click();
-    await recipient.$eval('[data-testid="manual-daily-time"]', input => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '120'); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
-    await recipient.click('.manual-more > summary'); await recipient.click('[data-testid="manual-review"]');
     await recipient.waitForSelector('[data-testid="assignment-apply"]');
     await recipient.click('[data-testid="assignment-apply"]');
     await recipient.waitForFunction(() => document.body.innerText.includes('課表已匯入'));

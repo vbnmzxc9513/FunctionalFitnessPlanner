@@ -82,7 +82,7 @@ try {
     assert.equal(await page.$('[data-testid="assignment-apply"]'), null, 'new incoming link discards old confirmation');
     if (title === 'Navigation B warmup') {
       assert.equal(await page.$$eval('.shared-plan-day-content .shared-plan-phase article', items => items.length), 0);
-      assert.ok((await page.$eval('.shared-plan-day-content', item => item.textContent)).includes('全身動態暖身'));
+      assert.ok((await page.$eval('.shared-plan-day-content', item => item.textContent)).includes('踝背屈前移'));
     }
     assert.equal(await page.evaluate(() => localStorage.getItem('fitness_date_period_v1')), null, 'warm share does not apply');
   }
@@ -126,15 +126,13 @@ try {
   await back(); assert.equal(await page.$('[data-testid="period-day-detail"]'), null, 'day Back returns to weekly overview');
   await back(); await page.waitForFunction(() => document.querySelector('.app-nav button[aria-current="page"]')?.textContent.trim() === '今天');
   assert.equal(await page.evaluate(() => localStorage.getItem('fitness_date_period_v1')), applied, 'Back never completes or modifies applied plan');
-  // Editing the date range hides the questionnaire. Its previous step must not
-  // consume Back presses while the calendar is visible.
+  // Single-page Auto-Plan (Direction A): Back closes QuickPlanForm and returns to planner overview.
   await clickText('課表'); await click('[data-testid="open-auto-planner"]');
-  await click('[data-testid="planning-range-continue"]'); await click('[data-testid="setup-next"]');
-  await clickText('修改日期'); await page.waitForSelector('[data-testid="planning-range"]');
+  await page.waitForSelector('[data-testid="quick-plan-form"]');
   await back();
-  assert.equal(await page.$('[data-testid="planning-range"]'), null, 'hidden questionnaire step cannot intercept calendar Back');
-  assert.ok(await page.$('[data-testid="planner-actions"]'), 'calendar Back returns to planner overview');
-  assert.equal(await page.evaluate(() => localStorage.getItem('fitness_date_period_v1')), applied, 'canceling date changes preserves the applied plan');
+  assert.equal(await page.$('[data-testid="quick-plan-form"]'), null, 'Back closes QuickPlanForm cleanly');
+  assert.ok(await page.$('[data-testid="planner-actions"]'), 'Auto-Plan Back returns to planner overview');
+  assert.equal(await page.evaluate(() => localStorage.getItem('fitness_date_period_v1')), applied, 'canceling Auto-Plan preserves the applied plan');
   await page.screenshot({ path: '/tmp/android-web-navigation-proof.png' });
   assert.deepEqual(errors, []);
   console.log('Navigation browser smoke passed: cold/warm #plan/#program/#workout, share exit, import cancellation, modal/picker/draft/week/root Back.');

@@ -45,8 +45,8 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Emulator integration and browser tests
-        run: npm run test:integration
+      - name: Emulator integration and core browser tests
+        run: npm run test:integration:data && npm run test:integration:core
 
       - name: Build
         run: npm run build

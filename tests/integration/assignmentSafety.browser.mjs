@@ -24,7 +24,7 @@ root.render(React.createElement(ApplyWorkoutPlan,{key,days:[day],initialDates:['
 window.defaultContext=DEFAULT_PLANNING_CONTEXT;window.renderApp();
 </script></body></html>`;
 const cacheDir = resolve(`node_modules/.vite-assignment-safety-${process.pid}`);
-const server = await createServer({ configFile: false, root: process.cwd(), cacheDir, base: '/', plugins: [react(), tailwindcss(), {
+const server = await createServer({ configFile: false, root: process.cwd(), cacheDir, base: '/', optimizeDeps: { include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'lucide-react', 'firebase/app', 'firebase/app-check', 'firebase/auth', 'firebase/firestore', 'firebase/functions', 'react-markdown', 'recharts'] }, plugins: [react(), tailwindcss(), {
   name: 'assignment-safety-page', configureServer(server) { server.middlewares.use(async (req, res, next) => {
     if (req.url !== '/__assignment-safety.html') return next();
     res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml(req.url, html));
@@ -45,7 +45,7 @@ try {
   const click = async selector => { const handle=await page.waitForSelector(selector,{visible:true});await handle.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));await handle.asLocator().click();await handle.dispose(); };
   const fill = async (selector,value) => { await page.waitForSelector(selector,{visible:true});await page.$eval(selector,(input,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},value); };
   const textClick = async text => {await page.waitForFunction(text=>[...document.querySelectorAll('button')].some(button=>button.innerText.trim()===text&&button.getClientRects().length),{},text);const handle=(await page.evaluateHandle(text=>[...document.querySelectorAll('button')].find(button=>button.innerText.trim()===text&&button.getClientRects().length),text)).asElement();assert.ok(handle,text);await handle.click();await handle.dispose();};
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__assignment-safety.html`);
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__assignment-safety.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.innerText.trim()==='課表'));
   await textClick('課表');await click('[data-testid="period-day-2026-11-16"]');
   await textClick('組合');await click('[data-testid="combo-add-daily-warmup"]');await click('[data-testid="combo-add-badminton-lower-base"]');

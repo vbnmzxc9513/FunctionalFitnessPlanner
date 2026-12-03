@@ -69,7 +69,7 @@ test('private rules reject extra fields, oversized payloads, changed payload/cre
 });
 
 test('eight preparation prescriptions fit the shallow private document validation budget', async () => {
-  const routine = Array.from({ length: 8 }, (_, index) => `bf_B0${index + 1}`);
+  const routine = ['bf_B01', 'bf_B02', 'bf_B04', 'bf_B05', 'bf_B06', 'bf_B07', 'bf_B08', 'bf_B09'];
   const prescriptions = routine.map(id => ({ id, phase: 'strength', sets: 2, value: '6', unit: 'reps', restSeconds: 60, perSide: true,
     preparation: { sets: 1, value: '4', unit: 'reps', restSeconds: 30, perSide: true, instruction: 'not retained' } }));
   const value = createWorkoutSnapshot({ routine, prescriptions }, EXERCISES_I18N.zh);

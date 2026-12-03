@@ -28,7 +28,7 @@ try{
  await page.evaluate(({period,profile,key,sessions})=>{localStorage.clear();localStorage.setItem(key,JSON.stringify({version:1,scope:'signed-out',sessions}));localStorage.setItem('app_lang','zh');localStorage.setItem('fitness_date_period_v1',JSON.stringify(period));localStorage.setItem('planning_preferences_signed-out',JSON.stringify(profile));},{period,profile,key:manualDraftStorageKey(),sessions});
  await page.reload({waitUntil:'networkidle2'});
  const click=async selector=>(await page.waitForSelector(selector,{visible:true})).click();
- const textClick=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.innerText.trim()===t),{},text);const b=(await page.evaluateHandle(t=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===t),text)).asElement();await b.click()};
+ const textClick=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.innerText.trim()===t),{},text);await page.evaluate(t=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===t)?.click(),text)};
  const snap=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('fitness_date_period_v1')));
  const capture=async name=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${width}/${step}: overflow`);await page.screenshot({path:`${out}/${name}-${width}.png`})};
  const originalMultiDraft=await page.evaluate(key=>localStorage.getItem(key),manualDraftStorageKey());
@@ -51,7 +51,7 @@ try{
  assert.match(await page.$eval('[data-testid="quick-workout-picker"]',e=>e.innerText),/11\/17/);
  await click('[data-testid="combo-panel-done"]');await textClick('返回當天');assert.deepEqual(await snap(),saved,'Leaving an empty day never changes stored plans');
  await textClick('動作庫');await page.waitForSelector('[data-testid="library-body-part"]');await page.select('[data-testid="library-body-part"]','chest');assert.ok(await page.$('[data-testid="library-exercise-bf_C11"]'));await capture('library-chest');
- await textClick('紀錄');await page.waitForSelector('[data-testid="training-history"]',{visible:true});await capture('records');
+ await textClick('紀錄');await page.waitForSelector('[data-testid="records-trends-dashboard"]',{visible:true});await capture('records');
  step='protected day';await page.evaluate(saved=>{const session=saved.sessionsByDate['2026-11-16'];saved.progressByWeek[session.week]={completed:{day1_bf_A10:true}};localStorage.setItem('fitness_date_period_v1',JSON.stringify(saved));},saved);await page.reload({waitUntil:'networkidle2'});
  const protectedBefore=await snap();await click('[data-testid="day-add-exercise"]');await page.waitForSelector('[data-testid="quick-locked-bf_A10"]',{visible:true});
  assert.equal(await page.$('[data-testid="quick-remove-bf_A10"]'),null,'Recorded exercise cannot be quick-removed');

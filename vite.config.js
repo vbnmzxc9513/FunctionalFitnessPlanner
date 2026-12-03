@@ -20,6 +20,9 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       include: [
         'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'react-dom',
         'react-dom/client',
         'lucide-react',
         'firebase/app',
