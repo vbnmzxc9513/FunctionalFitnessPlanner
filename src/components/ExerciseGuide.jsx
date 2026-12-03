@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import ExerciseTags from './ExerciseTags.jsx';
 import { getExerciseSource } from '../data/exerciseSources.js';
 import { getCachedExerciseGuides, loadExerciseGuides } from '../data/exerciseGuidesLoader.js';
 
+const ExerciseDemoPlayer = lazy(() => import('./ExerciseDemoPlayer.jsx'));
+
 export default function ExerciseGuide({ id, exercise = {}, lang = 'zh', expanded = false }) {
   const targetId = id || exercise.id;
   const initiallyOpen = expanded || ['bf_A12', 'bf_A13'].includes(targetId);
+  const [isOpen, setIsOpen] = useState(initiallyOpen);
   const [guides, setGuides] = useState(getCachedExerciseGuides);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -40,7 +43,11 @@ export default function ExerciseGuide({ id, exercise = {}, lang = 'zh', expanded
 
   return <details
     open={initiallyOpen ? true : undefined}
-    onToggle={event => { if (event.currentTarget.open) ensureLoaded(); }}
+    onToggle={event => {
+      const nextOpen = event.currentTarget.open;
+      setIsOpen(nextOpen);
+      if (nextOpen) ensureLoaded();
+    }}
     className="mt-4 border-t border-slate-100 pt-2"
     data-testid={`exercise-guide-${targetId || 'custom'}`}
   >
@@ -49,6 +56,11 @@ export default function ExerciseGuide({ id, exercise = {}, lang = 'zh', expanded
       <p role="status">{loadFailed ? (lang === 'en' ? 'Could not load guide. Close and reopen to retry.' : '無法載入動作指引，請重新展開重試。') : (lang === 'en' ? 'Loading guide…' : '載入動作指引…')}</p>
     ) : (
       <div className="mt-3 space-y-3 text-sm text-slate-600 leading-relaxed"><ExerciseTags id={id} exercise={exercise} lang={lang} />
+        {isOpen && (
+          <Suspense fallback={<div className="h-[224px] rounded-2xl border border-sky-200 bg-sky-50 grid place-items-center text-xs font-medium text-sky-700" role="status">{lang === 'en' ? 'Loading demo…' : '載入動作示範…'}</div>}>
+            <ExerciseDemoPlayer id={targetId} exercise={exercise} lang={lang} />
+          </Suspense>
+        )}
         {resolved.guide ? <>
           <p><strong className="text-slate-800">{resolved.text.start}：</strong>{resolved.guide.start}</p>
           <div><p className="font-semibold text-slate-800">{resolved.text.steps}</p><ol className="list-decimal pl-5 space-y-1">{resolved.guide.steps.map(step => <li key={step}>{step}</li>)}</ol></div>
