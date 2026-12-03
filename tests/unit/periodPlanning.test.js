@@ -76,7 +76,7 @@ test('clinical restrictions, actual competition dates and complete warm-up timin
   for (const session of full.sessions) {
     assert.ok(session.routine.length <= 24);
     assert.ok(estimateSessionMinutes(session, exercises) <= 30);
-    assert.ok(!session.routine.some(id => ['bf_A12', 'bf_A13'].includes(id)));
+    assert.ok(session.routine.every(id => Boolean(exercises[id])));
     if (isDailyWarmupComplete(session)) assert.deepEqual(session.routine.slice(0, 8), DAILY_WARMUP_IDS);
   }
 });

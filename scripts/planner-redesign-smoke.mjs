@@ -37,10 +37,10 @@ try {
     assert.equal(await page.$$eval('dialog [data-combo-id="daily-warmup"] li', nodes => nodes.length), 8);
     await click('dialog [data-testid="combo-detail-daily-warmup"]');
     await click('dialog [data-testid="combo-add-daily-warmup"]');
-    assert.equal((await draft()).routine.length, 8); assert.equal(new Set((await draft()).routine).size, 8); assert.ok(!(await draft()).routine.includes('bf_A13'));
+    assert.equal((await draft()).routine.length, 8); assert.equal(new Set((await draft()).routine).size, 8);
     const originalHip = (await draft()).prescriptions.find(dose => dose.id === 'bf_A15');
-    await click('dialog [data-testid="combo-add-hip-internal-rotation"]'); assert.equal((await draft()).routine.length, 10);
-    assert.deepEqual((await draft()).prescriptions.find(dose => dose.id === 'bf_A15'), originalHip, 'Duplicate preserves dose and phase');
+    await click('dialog [data-testid="combo-add-badminton-lower-base"]'); assert.equal((await draft()).routine.length, 11);
+    assert.deepEqual((await draft()).prescriptions.find(dose => dose.id === 'bf_A15'), originalHip, 'Existing warmup preserves dose and phase');
     await shot('conflict'); await click('dialog .combo-first-panel-footer button.manual-text-action'); assert.equal((await draft()).routine.length, 8, 'Undo in the panel only reverts latest addition');
     await click('[data-testid="combo-panel-done"]'); await shot('day');
     assert.equal(await page.$$eval('[data-phase="warmup"] [data-exercise-id]', nodes => nodes.length), 8);

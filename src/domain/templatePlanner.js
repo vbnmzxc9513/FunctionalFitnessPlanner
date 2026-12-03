@@ -42,7 +42,7 @@ export function manualPlanningExercises(exercises, context) {
   const mode = clinicalMode(profile);
   if (mode === 'rest') return {};
   const available = planningExercises(exercises, mode === 'normal' ? profile : { ...profile, healthStatus: 'restricted' });
-  return mode === 'normal' ? Object.fromEntries(Object.entries(available).filter(([, exercise]) => !['A12', 'A13'].includes(exercise.catalogCode))) : Object.fromEntries(Object.entries(available).filter(([id, exercise]) => CURATED[id]?.catalogCode === 'I01' && exercise.catalogCode === 'I01'));
+  return mode === 'normal' ? available : Object.fromEntries(Object.entries(available).filter(([id, exercise]) => CURATED[id]?.catalogCode === 'I01' && exercise.catalogCode === 'I01'));
 }
 
 function emptyDay(day, lang) {
@@ -84,7 +84,7 @@ function addStretchOpening(day, available, minutes, phase = 'warmup', compact = 
       day.prescriptions.push(dose);
     }
   } else {
-    const code = ['A02', 'A10', 'A06', 'A04', 'A03', 'A09', 'A05', 'A14', 'A15'].find(code => Object.values(available).some(exercise => exercise.catalogCode === code));
+    const code = ['A02', 'A10', 'A06', 'A16', 'A17', 'A15', 'A19'].find(code => Object.values(available).some(exercise => exercise.catalogCode === code));
     if (code) add(day, available, code, phase, { sets: 1, value: '4' });
   }
 }
@@ -124,7 +124,7 @@ function addTraining(day, available, lang, focus, kind, sets, familiar, variant 
     // Stable A/B lower-body slots span calendar weeks, including one-session weeks.
     const kneeCodes = focus === 'stability' || variant % 2 ? ['B01', 'B10', 'B02'] : ['B10', 'B01', 'B02'];
     const knee = pick([...(preferences.targetRegions?.includes('adductors') ? ['B02'] : []), ...kneeCodes, ...favByPattern('lower', 'squat_lunge')]);
-    const hingeCodes = focus === 'stability' ? ['B05', 'B11', 'B03', 'B06'] : ['B11', 'B03', 'B04', 'B06', 'B05'];
+    const hingeCodes = focus === 'stability' ? ['B05', 'B11', 'B06'] : ['B11', 'B04', 'B06', 'B05'];
     const hinge = pick([...(focus !== 'stability' && preferences.targetRegions?.includes('glutes') && !preferences.targetRegions.includes('hamstrings') ? ['B06'] : []), ...hingeCodes, ...favByPattern('lower', 'hinge')]);
     const lower = reduced ? [variant % 2 ? hinge || knee : knee || hinge] : focus === 'stability' ? [hinge, knee] : [knee, hinge];
     for (const code of lower.filter(Boolean)) add(day, available, code, 'strength', { sets, value: '6', restSeconds: 90 });
@@ -138,7 +138,7 @@ function addTraining(day, available, lang, focus, kind, sets, familiar, variant 
       add(day, available, accessory, 'accessory', { sets: 1, value: accessory === 'D01' ? '4' : '6', restSeconds: 45 });
     }
   }
-  add(day, available, 'D09', 'cooldown', { sets: 1, value: '4' });
+  add(day, available, 'H04', 'cooldown', { sets: 1, value: '20' });
   if (familiar) {
     day.routine = day.routine.filter(id => familiar.has(id));
     day.prescriptions = day.prescriptions.filter(dose => familiar.has(dose.id));
@@ -158,20 +158,20 @@ function addTraining(day, available, lang, focus, kind, sets, familiar, variant 
     const mainPatterns = firstMain ? classifyBalanceExercise(firstMain.id, available[firstMain.id]).patterns : [];
     const relevant = mainPatterns.some(pattern => ['push', 'pull'].includes(pattern)) ? ['shoulder', 'thoracic'] : ['hip', 'ankle'];
     const region = preferences.stiffnessRegions?.find(item => relevant.includes(item)) || relevant[0];
-    const code = { hip: 'A03', ankle: 'A02', thoracic: 'A06', shoulder: 'A09' }[region];
+    const code = { hip: 'A15', ankle: 'A02', thoracic: 'A06', shoulder: 'H07' }[region];
     const replacement = Object.entries(available).find(([, exercise]) => exercise.catalogCode === code);
     const slot = day.prescriptions.findIndex(dose => dose.phase === 'warmup' && available[dose.id]?.catalogCode !== 'A01');
     if (replacement && slot >= 0 && !day.routine.includes(replacement[0])) {
       const [id, exercise] = replacement;
       const oldId = day.prescriptions[slot].id;
-      day.prescriptions[slot] = { id, ...exercise.prescription, sets: 1, value: '4', phase: 'warmup' };
+      day.prescriptions[slot] = { id, ...exercise.prescription, sets: 1, value: exercise.prescription.unit === 'seconds' ? '20' : '4', phase: 'warmup' };
       day.routine = day.routine.map(item => item === oldId ? id : item);
     }
     day.warmupNote = text(lang, '先做列出的動態拉伸，再接各動作模式的輕準備組；僵硬偏好不代表治療或可以忍痛。', 'Use the listed dynamic stretches and light preparation for each movement pattern. Stiffness preferences are not treatment or permission to train through pain.');
   }
   prepareMain(day, available, lang);
   if (!day.warmupNote || !preferences.targetRegions?.length && !preferences.stiffnessRegions?.length || familiar) day.warmupNote = text(lang, '先做列出的動態拉伸，再做短步序與主項輕準備組；不跑步、不做到疲勞。', 'Start with the listed dynamic stretches, then short step practice and light lift preparation without running or fatigue.');
-  day.cooldownNote = text(lang, '安排短呼吸收尾，可依感受省略；不以拉伸取代睡眠與合理球量。', 'A short breathing finish is optional; stretching does not replace sleep and reasonable court load.');
+  day.cooldownNote = text(lang, '安排短拉伸收尾，可依感受省略；不以拉伸取代睡眠與合理球量。', 'A short gentle stretch finish is optional; stretching does not replace sleep and reasonable court load.');
 }
 
 function fitDay(day, available, minutes, lang, targets = [], selected = []) {
@@ -220,7 +220,7 @@ export function generateTemplatePlan(exercises, context, dailyTime, lang = 'zh',
   const mode = clinicalMode(profile);
   const safeProfile = mode === 'normal' ? profile : { ...profile, healthStatus: 'restricted' };
   const eligible = planningExercises(exercises, safeProfile);
-  const available = Object.fromEntries(Object.entries(eligible).filter(([id, exercise]) => CURATED[id]?.catalogCode === exercise.catalogCode && !['A12', 'A13'].includes(exercise.catalogCode) && exercise.prescription && Array.isArray(exercise.equipmentOptions)));
+  const available = Object.fromEntries(Object.entries(eligible).filter(([id, exercise]) => CURATED[id]?.catalogCode === exercise.catalogCode && exercise.prescription && Array.isArray(exercise.equipmentOptions)));
   const focus = FOCUSES.includes(options.focus || options.goalFocus) ? options.focus || options.goalFocus : 'balanced';
   const today = isCalendarDate(options.currentDate) ? options.currentDate : localDate();
   const week = dateForWeekDay(options.currentWeek, 1) ? options.currentWeek : getWeekString(new Date(`${today}T12:00:00`));

@@ -206,7 +206,7 @@ const adjustmentText = {
 function isDone(completed, day, id) { return completed?.[exerciseKey(day, id)] === true || completed?.[id] === true; }
 function lowLoad(exercise, id, clinicalRestriction = false) {
   return exercise && (!clinicalRestriction || exercise.catalogCode) && !exercise.shoulderLoaded && !(exercise.jumpContacts > 0)
-    && (['warmup', 'recovery', 'cooldown', 'mobility'].includes(exercise.category) || exercise.type === 'mobility' || ['bf_D09', 'bf_I01', 'bf_G07'].includes(id));
+    && (['warmup', 'recovery', 'cooldown', 'mobility'].includes(exercise.category) || exercise.type === 'mobility' || id === 'bf_I01');
 }
 
 /** Explicitly applied by the user; changes only future work, never completed results. */
@@ -222,7 +222,7 @@ export function adaptDayForReadiness(day, decision, completed = {}, exercises = 
     if (isDone(completed, day.day, id)) return true;
     if (action === 'rest') return false;
     if (action === 'recover') return lowLoad(exercises[id], id, clinicalRestriction);
-    return id === 'bf_G07' || !hardCourt || !((exercises[id]?.jumpContacts > 0) || ['power', 'footwork', 'reaction'].includes(exercises[id]?.category) || exercises[id]?.type === 'power');
+    return !hardCourt || !((exercises[id]?.jumpContacts > 0) || ['power', 'footwork', 'reaction'].includes(exercises[id]?.category) || exercises[id]?.type === 'power');
   };
   next.routine = day.routine.filter(retain);
   const original = new Map((day.prescriptions ?? []).map(dose => [dose.id, dose]));

@@ -15,13 +15,13 @@ export const MOBILITY_LABELS = {
   en: { thoracic: 'Thoracic spine', shoulder: 'Shoulder / chest', hip_front: 'Hip flexors', hip_rotation: 'Hip rotation', adductors: 'Adductors', quads: 'Quadriceps', hamstrings: 'Hamstrings', ankle: 'Ankles / calves' },
 };
 const CODES = {
-  thoracic: ['A06', 'A10', 'A11', 'A12', 'A13', 'A17', 'H12'], shoulder: ['A09', 'A12', 'A13', 'H07'],
-  hip_front: ['A04', 'A12', 'A13', 'A17', 'H03'], hip_rotation: ['A12', 'A13', 'A15', 'H04'],
-  adductors: ['A05', 'A13', 'H06'], quads: ['A12', 'A13', 'A14'],
-  hamstrings: ['A03', 'A12', 'A13', 'A19', 'H05'], ankle: ['A02', 'A12', 'A13', 'A19', 'H01', 'H02'],
+  thoracic: ['A06', 'A10', 'A17', 'H12'], shoulder: ['H07'],
+  hip_front: ['A17', 'H03'], hip_rotation: ['A15', 'H04'],
+  adductors: ['H06'], quads: ['H03'],
+  hamstrings: ['A19', 'H05'], ankle: ['A02', 'A19', 'H01', 'H02'],
 };
-const DYNAMIC = { thoracic: ['A06', 'A11', 'A10'], shoulder: ['A09'], hip_front: ['A04'], hip_rotation: ['A15'],
-  adductors: ['A05'], quads: ['A14'], hamstrings: ['A03'], ankle: ['A02'] };
+const DYNAMIC = { thoracic: ['A06', 'A10', 'A17'], shoulder: ['H07'], hip_front: ['A17', 'H03'], hip_rotation: ['A15', 'H04'],
+  adductors: ['H06'], quads: ['H03'], hamstrings: ['A19', 'H05'], ankle: ['A02', 'A19', 'H01', 'H02'] };
 const PATTERNS = { squat_lunge: ['hip_front', 'quads', 'adductors', 'ankle'], hinge: ['hamstrings', 'hip_rotation'],
   push: ['shoulder', 'thoracic'], pull: ['shoulder', 'thoracic'], footwork_reaction: ['ankle', 'adductors', 'hip_rotation'] };
 const STIFFNESS = { hip: ['hip_front', 'hip_rotation', 'adductors'], ankle: ['ankle'], thoracic: ['thoracic'], shoulder: ['shoulder'] };
@@ -118,13 +118,13 @@ export function adaptMobilityDay(day, available, minutes, intent, selected = [],
   if (!day.routine.length || intent.recentSymptoms) return day;
   let next = { ...day, routine: [...day.routine], prescriptions: day.prescriptions.map(dose => ({ ...dose })) };
   const recovery = day.sessionType === 'recovery';
-  const flow = isDailyWarmupComplete(next) || next.routine.some(id => available[id]?.sequenceMinutes);
+  const flow = isDailyWarmupComplete(next);
   const separateOpening = !flow && !recovery;
   if (separateOpening) {
-    next.prescriptions = next.prescriptions.filter(dose => !(dose.phase === 'warmup' || dose.phase === 'cooldown' && available[dose.id]?.catalogCode === 'D09') || selected.includes(dose.id));
+    next.prescriptions = next.prescriptions.filter(dose => !(dose.phase === 'warmup' || dose.phase === 'cooldown' && available[dose.id]?.catalogCode === 'H04') || selected.includes(dose.id));
     next.routine = next.prescriptions.map(dose => dose.id);
   }
-  const slot = next.prescriptions.findIndex(dose => !selected.includes(dose.id) && (recovery ? available[dose.id]?.catalogCode === 'A02' : dose.phase === 'cooldown' && available[dose.id]?.catalogCode === 'D09'));
+  const slot = next.prescriptions.findIndex(dose => !selected.includes(dose.id) && (recovery ? available[dose.id]?.catalogCode === 'A02' : dose.phase === 'cooldown' && available[dose.id]?.catalogCode === 'H04'));
   if (slot < 0 && !separateOpening && !(recovery && flow)) return day;
   const removed = slot >= 0 ? next.prescriptions[slot].id : null;
   if (removed) { next.prescriptions.splice(slot, 1); next.routine = next.routine.filter(id => id !== removed); }
@@ -141,7 +141,10 @@ export function adaptMobilityDay(day, available, minutes, intent, selected = [],
       const [removedDose] = next.prescriptions.splice(optional, 1);
       next.routine = next.routine.filter(item => item !== removedDose.id);
     }
-    const candidate = { ...next, routine: [...next.routine, id], prescriptions: [...next.prescriptions, { id, ...available[id].prescription, sets: 1, value: gentle ? '2' : '4', phase: recovery ? 'recovery' : 'warmup' }] };
+    const isStatic = available[id].category === 'recovery';
+    const targetPhase = recovery ? 'recovery' : (isStatic && (flow || next.prescriptions.some(dose => dose.phase === 'warmup'))) ? 'cooldown' : 'warmup';
+    const value = available[id].prescription.unit === 'seconds' ? (gentle ? '15' : '20') : (gentle ? '2' : '4');
+    const candidate = { ...next, routine: [...next.routine, id], prescriptions: [...next.prescriptions, { id, ...available[id].prescription, sets: 1, value, phase: targetPhase }] };
     if (recovery && estimateSessionMinutes(candidate, available) > minutes) continue;
     next = candidate; added++;
     if (added >= limit || recovery && !flow && next.routine.length >= limit) break;
@@ -158,7 +161,7 @@ export function scheduledMobility(sessions = [], exercises = CATALOG) {
 
 export function mobilityDayNote(day, exercises, intent, lang = 'zh') {
   const language = lang === 'en' ? 'en' : 'zh';
-  const ids = day.prescriptions.filter(dose => ['warmup', 'recovery'].includes(dose.phase)).map(dose => dose.id);
+  const ids = day.prescriptions.filter(dose => ['warmup', 'recovery', 'cooldown'].includes(dose.phase)).map(dose => dose.id);
   const areas = intent.ranked.filter(item => ids.some(id => mobilityAreas(id, exercises).includes(item.area))).slice(0, 2);
   if (!areas.length) return '';
   const reasons = language === 'en'

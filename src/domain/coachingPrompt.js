@@ -34,7 +34,7 @@ export function buildPlanningPrompt({ lastWeekData, currentLevel, lastWeekFeedba
     .map(([week, record]) => ({ week, completed: Object.values(record.completed || {}).filter(Boolean).length,
       total: record.totalExercises ?? null, feedback: record.feedbackValue ?? null }));
   const specificTargets = (id, exercise) => exerciseTrainingTargets(id, exercise).filter(region => profile.targetRegions.includes(region) && !['legs', 'posterior', 'upper', 'core'].includes(region));
-  const candidateEntries = Object.entries(availableExercises).filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted).map(([id, exercise]) => [
+  const candidateEntries = Object.entries(availableExercises).filter(([, exercise]) => exercise.active !== false && !exercise.deleted).map(([id, exercise]) => [
     id,
     exercise,
     {
@@ -82,7 +82,7 @@ profile.stiffnessRegions 最多兩項：hip、ankle、thoracic、shoulder，僅�
 conclusion 先用短段落說明這週實際主軸、肌力／協調／恢復日的分工，哪些偏好未實現及原因，以及週中與週末檢查什麼；不能把選擇的目標寫成已經達成的效果。每天 warmupNote / cooldownNote 解釋所列暖身與主項的關係，不能只給未列在 routine 的額外菜單。
 
 【一週覆蓋與目的性重複】
-一般無限制週，檢查下列八區的實際安排日期；同日多動作不算多天。完整流程停用時預留單項動態拉伸，先照顧本週尚未安排的區域，不只依近期肌力挑選。肌力、跳躍、90/90呼吸不算胸椎拉伸，滾筒不算拉伸；限制或無可用動作時明說。
+一般無限制週，檢查下列八區的實際安排日期；同日多動作不算多天。完整流程停用時預留單項動態拉伸，先照顧本週尚未安排的區域，不只依近期肌力挑選。肌力、跳躍不算胸椎拉伸，滾筒不算拉伸；限制或無可用動作時明說。
 另看蹲／弓步、髖鉸鏈、上肢推與拉、核心、步伐／判讀的目的與恢復；已適合的主要肌力可重複數週追蹤，不能為了變化每週全部替換。器材與時間允許時保留低量推與拉；只有一堂肌力的週也不能每週重置而永久漏推。使用互補的蹲／弓步與髖鉸鏈，單腳穩定不應同堂兩個髖鉸鏈卻漏蹲弓步。少數下肢槽可跨週 A/B，保留熟悉主項；純徒手沒有可用拉動作時明說，不發明器材或加量補齊。
 這是安排覆蓋，不是實際完成、等量刺激或失衡診斷。沒有每日全身、全列覆蓋或湊分要求；不為矩陣補齊而新增槽、超時或補課。球日可只短恢復。治療／肩部／未知限制、賽前熟悉動作與賽後恢復優先，不為胸椎或其他空缺加入未確認允許的伸展。缺少器材、限制或時間時在 conclusion 說明未排原因，不能宣稱課表已完美平衡。
 
@@ -108,8 +108,8 @@ mobilityHistory 只摘要已載入資訊；recorded_training 表示有實做／�
 比賽日：漸進暖身、熟悉餐點與補水、多場之間保持溫暖再短啟動；出現無力或功能下降應停止與評估。
 
 【每日階段與準備組】
-預設起手式：訓練日以及允許的球日恢復，至少 15 分鐘且下列八項都可用時，依本共用版本化配方輸出八筆獨立 routine ID 與 prescriptions。訓練日 phase=warmup；恢復日 phase=recovery。配方（不是八份十分鐘）：${JSON.stringify(dailyWarmupPrescriptions())}。時間由各自次數、兩側、換位、休息與主項準備組計算。bf_A12／bf_A13 僅保留讀取歷史，新排課不可使用。暖身不安排 bf_A01、跑步、快走、踏步或側移；恢復不以 bf_I01 走路替代。不在 Note 偷放未列 ID 的必要動作。時間不足先減正式工作；若短課、停用、恢復或治療限制使完整八項不可用，明說精簡理由與實際保留清單，不宣稱完成八項。
-八項是動態嬰兒式後坐、偉大拉伸、貓牛式、徒手 Y/T、前鋸肌牆推、胸椎開書、90/90 髖轉換、下犬式交替踩跟。偉大拉伸不暗藏側弓步；Y/T 與牆推是肩胛控制，不能冒充肩胸拉伸或專項肌力。下犬踩跟是腿後側與小腿動態活動，不宣稱涵蓋所有大腿區域。髖內外旋的 90/90 髖轉換不同於 D09 靠牆呼吸。不承諾解除沾黏、矯正所有足型或預防所有傷害。受限恢復／休息不強塞；賽前只有既有歷史或 profile.warmupFamiliar=true 確認熟悉的暖身可沿用，不代表肌力／跳躍熟悉或治療放行。肩部限制未確認時，Y/T、抬手、撐地、牆推與下犬式必須排除；肩腕支撐、跪姿、髖旋轉限制也須依實際動作處理，不能用無痛當放行。
+預設起手式：訓練日以及允許的球日恢復，至少 15 分鐘且下列八項都可用時，依本共用版本化配方輸出八筆獨立 routine ID 與 prescriptions。訓練日 phase=warmup；恢復日 phase=recovery。配方（不是八份十分鐘）：${JSON.stringify(dailyWarmupPrescriptions())}。時間由各自次數、兩側、換位、休息與主項準備組計算。暖身不安排 bf_A01、跑步、快走、踏步或側移；恢復不以 bf_I01 走路替代。不在 Note 偷放未列 ID 的必要動作。時間不足先減正式工作；若短課、停用、恢復或治療限制使完整八項不可用，明說精簡理由與實際保留清單，不宣稱完成八項。
+八項是動態嬰兒式後坐、偉大拉伸、貓牛式、徒手 Y/T、前鋸肌牆推、胸椎開書、90/90 髖轉換、下犬式交替踩跟。偉大拉伸不暗藏側弓步；Y/T 與牆推是肩胛控制，不能冒充肩胸拉伸或專項肌力。下犬踩跟是腿後側與小腿動態活動，不宣稱涵蓋所有大腿區域。不承諾解除沾黏、矯正所有足型或預防所有傷害。受限恢復／休息不強塞；賽前只有既有歷史或 profile.warmupFamiliar=true 確認熟悉的暖身可沿用，不代表肌力／跳躍熟悉或治療放行。肩部限制未確認時，Y/T、抬手、撐地、牆推與下犬式必須排除；肩腕支撐、跪姿、髖旋轉限制也須依實際動作處理，不能用無痛當放行。
 1. 每天輸出 sessionType：training（肌力／協調／體能課）、recovery（輕活動恢復）、rest（完整休息）。每筆正式處方加 phase：warmup → skill → strength → accessory → recovery → cooldown；routine 按此順序排列，同階段最重要的動作先做。
 2. training 必須有至少一個實際 warmup 動作，以指定動態拉伸漸進準備活動範圍，再接步序和各主項輕準備組，不加入跑步或快走。暖身以動態活動為主；短反應／落地放暖身後，肌力前。較長靜態拉伸不要拿來當爆發力前的主要暖身。
 3. 第一個主要肌力動作必須有 preparation：1–2 組、每組約 4–6 次或短時間、輕鬆可控、不做到疲勞；依器材指定徒手／輕阻力、較小範圍。後續首次出現的負重動作模式也列輕準備組及完成後的休息，不以一個深蹲準備組取代硬舉與上肢準備。preparation 是同一動作的準備版本，不在 routine 重複同一 ID；其時間也計入上限，不另算完成動作。

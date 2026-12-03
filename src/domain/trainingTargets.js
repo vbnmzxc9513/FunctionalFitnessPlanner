@@ -7,19 +7,19 @@ const CATALOG = catalogExercises();
 // Curated contributing movements, not muscle-isolation claims or measured outcomes.
 const TARGET_CODES = {
   serratus: ['A07', 'C07'], scapular: ['C06'], rotator_cuff: ['C05'],
-  chest: ['C17', 'C02', 'C03', 'C11', 'C26'],
-  back: ['C01', 'C04', 'C06', 'C10', 'C14', 'C16', 'C22', 'C23', 'C24', 'C25'],
-  shoulder: ['C18', 'C21', 'E11', 'A07', 'A08', 'A09', 'A18', 'C05', 'C06', 'C07', 'C12', 'C13', 'C15', 'C22', 'C26'],
-  arms: ['C19', 'C20', 'C21'],
+  chest: ['C17', 'C02', 'C03', 'C11'],
+  back: ['C01', 'C04', 'C06', 'C10', 'C14', 'C16', 'C22', 'C24', 'C25'],
+  shoulder: ['C18', 'E11', 'A07', 'A08', 'A18', 'C05', 'C06', 'C07', 'C15', 'C22'],
+  arms: ['C19', 'C20'],
   forearm: ['C08', 'C09', 'C25', 'C27'],
   glutes: ['B19', 'B01', 'B02', 'B05', 'B06', 'B09', 'B10', 'B11', 'B12', 'B18', 'B21', 'B22'],
   quadriceps: ['B01', 'B02', 'B10', 'B12', 'B18'],
-  hamstrings: ['B19', 'B03', 'B04', 'B05', 'B11', 'B21', 'B22'],
+  hamstrings: ['B19', 'B04', 'B05', 'B11', 'B21', 'B22'],
   adductors: ['B02', 'B20'],
-  hip: ['B19', 'A03', 'A04', 'A05', 'A15', 'A17', 'B02', 'B05', 'B09', 'B16', 'B17', 'B20', 'D10'],
+  hip: ['B19', 'A15', 'A17', 'B02', 'B05', 'B09', 'B20', 'D10'],
   calves: ['B07', 'B08', 'B23'],
-  ankle: ['A02', 'A19', 'B07', 'B08', 'B13', 'B14', 'B15', 'B23', 'E04', 'H01', 'H02'],
-  thoracic: ['A06', 'A09', 'A10', 'A11', 'A17', 'H12'],
+  ankle: ['A02', 'A19', 'B07', 'B08', 'B23', 'E04', 'H01', 'H02'],
+  thoracic: ['A06', 'A10', 'A17', 'H12'],
 };
 export const TARGET_ACCESSORIES = {
   core: ['D01', 'D02', 'D04'],
@@ -75,8 +75,8 @@ export const exerciseTrainingTargets = (id, exercise) => TARGET_REGIONS.filter(r
 export function trainingTargetReport(sessions = [], exercises = {}, regions = []) {
   return regions.map(region => {
     const days = sessions.filter(day => (day.routine || []).some(id => ['strength', 'accessory'].includes(exercisePhase(day, id, exercises[id])) && matchesTrainingTarget(region, id, exercises[id])));
-    // A full flow contains serratus/scapular activation; that is not dedicated strength work.
-    const activation = ['serratus', 'scapular'].includes(region) ? sessions.filter(day => (day.routine || []).some(id => ['warmup', 'recovery'].includes(exercisePhase(day, id, exercises[id])) && ['A12', 'A13', 'A07'].includes(exercises[id]?.catalogCode))) : [];
+    // Warm-up serratus/scapular activation is tracked separately from dedicated strength work.
+    const activation = ['serratus', 'scapular'].includes(region) ? sessions.filter(day => (day.routine || []).some(id => ['warmup', 'recovery'].includes(exercisePhase(day, id, exercises[id])) && exercises[id]?.catalogCode === 'A07')) : [];
     return { region, dates: [...new Set(days.map(day => day.date || day.day))], activationDates: [...new Set(activation.map(day => day.date || day.day))] };
   });
 }

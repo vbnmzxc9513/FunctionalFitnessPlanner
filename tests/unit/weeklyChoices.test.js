@@ -16,17 +16,17 @@ import { MAX_DAY_EXERCISES } from '../../src/domain/plannerLimits.js';
 const exercises = catalogExercises();
 const context = { healthStatus: 'unrestricted', equipment: ['dumbbell', 'band', 'cable', 'foam_roller'], experience: 'intermediate', badmintonDays: [2, 5] };
 const options = { currentDate: '2026-10-14', currentWeek: '2026-W42' };
-const selections = ['bf_B03', 'dead_bug', 'bf_A06', 'bf_H03'];
+const selections = ['bf_B04', 'dead_bug', 'bf_A06', 'bf_H03'];
 const formalSets = plan => plan.schedule.flatMap(day => day.prescriptions).filter(dose => ['strength', 'accessory'].includes(dose.phase)).reduce((sum, dose) => sum + dose.sets, 0);
 
 test('weekly choices remain bounded preferences independent from clinical notes and favorites', () => {
-  assert.deepEqual(weeklyChoiceIds(['bf_B03', 'bf_B03', '../bad', 4, 'dead_bug']), ['bf_B03', 'dead_bug']);
+  assert.deepEqual(weeklyChoiceIds(['bf_B04', 'bf_B04', '../bad', 4, 'dead_bug']), ['bf_B04', 'dead_bug']);
   const profile = normalizePlanningContext({ ...context, weeklyExerciseIds: selections, sorenessRegions: ['legs', 'calf', 'fake'], healthNotes: '肩部震波' });
   assert.equal(profile.healthStatus, 'restricted');
   assert.deepEqual(profile.sorenessRegions, ['legs', 'calf']);
   const intent = createWeeklyIntent(profile);
   assert.deepEqual(normalizeWeeklyIntent(intent), intent);
-  for (const ids of [['bf_B03', 'bf_B03'], ['../bad'], [8], Array.from({ length: 9 }, (_, n) => `move_${n}`)]) assert.equal(normalizeWeeklyIntent({ ...intent, weeklyExerciseIds: ids }), null);
+  for (const ids of [['bf_B04', 'bf_B04'], ['../bad'], [8], Array.from({ length: 9 }, (_, n) => `move_${n}`)]) assert.equal(normalizeWeeklyIntent({ ...intent, weeklyExerciseIds: ids }), null);
   for (const key of ['sorenessRegions', 'healthNotes', 'libraryGroups']) assert.equal(Object.hasOwn(intent, key), false);
   assert.equal(Object.hasOwn(createWeeklyIntent(context), 'weeklyExerciseIds'), false, 'old intent snapshots retain their shape');
 });
@@ -50,8 +50,8 @@ test('selected compatible moves replace real slots with specific preparation and
   }
   assert.equal(plan.schedule.filter(day => day.prescriptions.some(dose => dose.phase === 'strength')).length, base.schedule.filter(day => day.prescriptions.some(dose => dose.phase === 'strength')).length);
   assert.deepEqual(exercises, catalogExercises(), 'catalog and favorites are untouched');
-  const adjusted = structuredClone(plan); adjusted.schedule = adjusted.schedule.map(day => ({ ...day, routine: day.routine.filter(id => id !== 'bf_B03') }));
-  assert.equal(buildWeeklyChoiceReport(adjusted, exercises).find(item => item.id === 'bf_B03').reason, 'omitted', 'report follows actual current content');
+  const adjusted = structuredClone(plan); adjusted.schedule = adjusted.schedule.map(day => ({ ...day, routine: day.routine.filter(id => id !== 'bf_B04') }));
+  assert.equal(buildWeeklyChoiceReport(adjusted, exercises).find(item => item.id === 'bf_B04').reason, 'omitted', 'report follows actual current content');
 });
 
 test('all eligible choices and short budgets preserve phase, contact, time and prescription validation', () => {
@@ -76,16 +76,16 @@ test('choices cannot change clinical, recovery or competition priority; soreness
 });
 
 test('recommendation and omission reasons enforce equipment, experience, partner and metadata', () => {
-  const profile = normalizePlanningContext({ ...context, equipment: [], experience: 'beginner', weeklyExerciseIds: ['bf_B03', 'missing'] });
+  const profile = normalizePlanningContext({ ...context, equipment: [], experience: 'beginner', weeklyExerciseIds: ['bf_B04', 'missing'] });
   const available = manualPlanningExercises(exercises, profile);
-  assert.equal(weeklyChoiceBlockReason('bf_B03', exercises, profile, available), 'equipment');
+  assert.equal(weeklyChoiceBlockReason('bf_B04', exercises, profile, available), 'equipment');
   assert.equal(weeklyChoiceBlockReason('missing', exercises, profile, available), 'unavailable');
   const choices = recommendWeeklyChoices(exercises, profile, 'balanced', available);
   for (const id of choices) assert.equal(weeklyChoiceBlockReason(id, exercises, profile, available), null);
   const plan = generateTemplatePlan(exercises, profile, 5, 'zh', options);
   const report = buildWeeklyChoiceReport(plan, exercises, profile, available, options.currentWeek);
   assert.deepEqual(report.map(item => item.reason), ['equipment', 'unavailable']);
-  const unknown = { ...exercises, forged: { ...exercises.bf_B03, catalogCode: 'B03', libraryGroups: ['training'] } };
+  const unknown = { ...exercises, forged: { ...exercises.bf_B04, catalogCode: 'B04', libraryGroups: ['training'] } };
   assert.equal(weeklyChoiceBlockReason('forged', unknown, context, unknown), 'metadata');
 });
 
@@ -98,7 +98,7 @@ test('questionnaire drafts are week-scoped and stale preview fingerprints includ
   assert.equal(readQuestionnaireDraft({ getItem() { throw Error('blocked'); } }, 'draft', week), null);
   const inputs = { ...value, week, uid: 'owner', revision: 2, progress: {}, mode: 'template', exercises };
   const fingerprint = planningFingerprint(inputs);
-  for (const change of [{ week: '2026-W43' }, { revision: 3 }, { uid: 'other' }, { time: '20' }, { progress: { day1_bf_B03: true } }, { context: { ...value.context, sorenessRegions: ['legs'] } }]) assert.notEqual(planningFingerprint({ ...inputs, ...change }), fingerprint);
+  for (const change of [{ week: '2026-W43' }, { revision: 3 }, { uid: 'other' }, { time: '20' }, { progress: { day1_bf_B04: true } }, { context: { ...value.context, sorenessRegions: ['legs'] } }]) assert.notEqual(planningFingerprint({ ...inputs, ...change }), fingerprint);
 });
 
 test('new preferences stay out of public links and hosted AI rejects malformed selections', () => {
@@ -106,7 +106,7 @@ test('new preferences stay out of public links and hosted AI rejects malformed s
   const plan = generateTemplatePlan(exercises, profile, 35, 'zh', options);
   const shared = JSON.stringify(createSharePayload(plan.schedule[0], exercises));
   for (const key of ['weeklyExerciseIds', 'sorenessRegions', 'weeklyIntent']) assert.ok(!shared.includes(key));
-  for (const change of [{ weeklyExerciseIds: ['bad/id'] }, { weeklyExerciseIds: ['bf_B03', 'bf_B03'] }, { sorenessRegions: ['fake'] }, { sorenessRegions: ['hip', 'ankle', 'thoracic'] }]) assert.throws(() => normalizeTrialInput({ context: { ...profile, ...change }, dailyTime: 35 }, normalizePlanningContext, EQUIPMENT));
+  for (const change of [{ weeklyExerciseIds: ['bad/id'] }, { weeklyExerciseIds: ['bf_B04', 'bf_B04'] }, { sorenessRegions: ['fake'] }, { sorenessRegions: ['hip', 'ankle', 'thoracic'] }]) assert.throws(() => normalizeTrialInput({ context: { ...profile, ...change }, dailyTime: 35 }, normalizePlanningContext, EQUIPMENT));
   assert.deepEqual(Object.keys(SELECTION_TRANSLATIONS.zh).sort(), Object.keys(SELECTION_TRANSLATIONS.en).sort());
 });
 

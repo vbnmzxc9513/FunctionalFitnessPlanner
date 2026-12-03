@@ -8,12 +8,12 @@ export const BODY_PARTS = [
   ['core','核心／腹部','Core'],['thoracic','胸椎','Thoracic spine'],['glutes','臀','Glutes'],['hip','髖','Hips'],['quadriceps','大腿前側','Quads'],['hamstrings','腿後側','Hamstrings'],['adductors','內收肌','Adductors'],['calves','小腿','Calves'],['ankle','腳踝','Ankles'],['foot','足弓／腳趾','Feet'],['legs','下肢整體','Legs'],['neck','頸部','Neck'],['full','全身','Full body'],['unclassified','未分類','Unclassified'],
 ];
 const codes = {
- chest:['C17','C02','C03','C11','H07','C26'], back:['C01','C04','C06','C10','C14','C16','A16','C22','C23','C24','C25'], shoulder:['C18','C21','E11','A07','A08','A09','A18','C05','C06','C07','C12','C13','C15','H07','C22','C26','H13'],
- legs:['G01','G02','G04','G05','G06','G08'], arms:['C19','C20','C21'], forearm:['C08','C09','H08','D08','C25','C27'], serratus:['A07','C07','C12'],
- core:['E11','E12','A10','D01','D02','D03','D04','D05','D06','D07','D08','D09','C16','B20','D10','D11'], thoracic:['A06','A09','A10','A11','A17','H12'],
- glutes:['B19','E11','E12','B01','B02','B03','B04','B05','B06','B09','B10','B11','B12','B18','H04','H11','B21','B22','D11'], hip:['B19','A03','A04','A05','A15','A17','B16','B17','H03','H04','H06','B20','D10'],
- quadriceps:['E11','E12','A14','B01','B02','B10','B12','B18','H09'], hamstrings:['B19','A03','B03','B04','B05','B11','H05','B21','B22'], adductors:['A05','A17','B02','H06','B20'],
- calves:['E12','A02','A19','B07','B08','E04','H01','H02','H10','I04','B23'], ankle:['E12','A02','A19','B07','B08','B15','E04','H01','H02','B23'], foot:['B13','B14','B15'], neck:['H13'], full:['E11','E12','A01','A12','A13','I01','I02','I03','I04','G03','G07'],
+ chest:['C17','C02','C03','C11','H07'], back:['C01','C04','C06','C10','C14','C16','A16','C22','C24','C25'], shoulder:['C18','E11','A07','A08','A18','C05','C06','C07','C15','H07','C22','H13'],
+ legs:['G01','G02','G06','G08'], arms:['C19','C20'], forearm:['C08','C09','H08','D08','C25','C27'], serratus:['A07','C07'],
+ core:['E11','A10','D01','D02','D03','D04','D05','D06','D07','D08','C16','B20','D10','D11'], thoracic:['A06','A10','A17','H12'],
+ glutes:['B19','E11','B01','B02','B04','B05','B06','B09','B10','B11','B12','B18','H04','H11','B21','B22','D11'], hip:['B19','A15','A17','H03','H04','H06','B20','D10'],
+ quadriceps:['E11','B01','B02','B10','B12','B18','H09'], hamstrings:['B19','B04','B05','B11','H05','B21','B22'], adductors:['A17','B02','H06','B20'],
+ calves:['A02','A19','B07','B08','E04','H01','H02','H10','I04','B23'], ankle:['A02','A19','B07','B08','E04','H01','H02','B23'], foot:[], neck:['H13'], full:['E11','A01','I01','I02','I03','I04'],
 };
 const terms = {
  chest: /胸(?!椎)|\b(chest|pectorals?)\b/i,
@@ -43,7 +43,7 @@ export function exerciseBodyParts(id, exercise={}) {
  if(['lower','power','footwork'].includes(exercise.category) || exercise.type === 'lower')parts.add('legs');
  if(exercise.category === 'core' || exercise.type === 'core')parts.add('core');
  if(!code){const text=[exercise.name,exercise.nameEn,...(exercise.aliases||[])].join(' ');for(const [part,re]of Object.entries(terms))if(re.test(text))parts.add(part);}
- return parts.size?[...parts]:code==='G07'?[]:['unclassified'];
+ return parts.size?[...parts]:['unclassified'];
 }
 export function bodyPartLabel(part,lang='zh'){const item=BODY_PARTS.find(([key])=>key===part);return item?.[lang==='en'?2:1]||part;}
 export function exerciseTags(id,exercise={},lang='zh'){

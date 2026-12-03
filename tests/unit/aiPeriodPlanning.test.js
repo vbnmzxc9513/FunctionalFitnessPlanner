@@ -130,8 +130,8 @@ test('generateAIPeriodPlan runs 14-day multi-chunk AI plan, locks 8-item warm-up
     sessionType: 'training',
     warmupNote: '保留',
     cooldownNote: '保留',
-    routine: ['bf_A04'],
-    prescriptions: [{ id: 'bf_A04', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' }],
+    routine: ['bf_A02'],
+    prescriptions: [{ id: 'bf_A02', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' }],
   };
 
   let calls = 0;
@@ -159,7 +159,7 @@ test('generateAIPeriodPlan runs 14-day multi-chunk AI plan, locks 8-item warm-up
 
   // Protected date preserved verbatim
   const day1 = result.sessions.find(day => day.date === '2026-11-23');
-  assert.deepEqual(day1.routine, ['bf_A04']);
+  assert.deepEqual(day1.routine, ['bf_A02']);
   assert.equal(day1.theme, '保留既有紀錄');
 
   // Every non-protected active day has the exact 8-item dynamic warm-up locked at the front
@@ -410,9 +410,9 @@ test('daily must-have rules: supports disabling 8-item warm-up lock and enforcin
           sessionType: 'training',
           warmupNote: '自訂單項暖身。',
           cooldownNote: '緩和呼吸。',
-          routine: ['bf_A04', 'bf_B01'],
+          routine: ['bf_A02', 'bf_B01'],
           prescriptions: [
-            { id: 'bf_A04', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' },
+            { id: 'bf_A02', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' },
             {
               id: 'bf_B01',
               sets: 2,

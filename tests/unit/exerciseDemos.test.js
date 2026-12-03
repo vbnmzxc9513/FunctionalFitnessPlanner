@@ -17,9 +17,14 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const EXERCISES_PATH = path.join(ROOT_DIR, 'src', 'data', 'badmintonExercises.json');
 const exercises = JSON.parse(await readFile(EXERCISES_PATH, 'utf8'));
 
-test('all 123 built-in exercises have explicit CATALOG_DEMO_MAP entries and resolve with inferred === false', () => {
-  assert.equal(exercises.length, 123);
-  assert.equal(Object.keys(CATALOG_DEMO_MAP).length, 123);
+test('all 95 built-in exercises have explicit CATALOG_DEMO_MAP entries and resolve with inferred === false', () => {
+  assert.equal(exercises.length, 95);
+  assert.equal(Object.keys(CATALOG_DEMO_MAP).length, 95);
+  assert.deepEqual(
+    Object.keys(CATALOG_DEMO_MAP).sort(),
+    exercises.map(ex => ex.catalogCode).sort(),
+    'CATALOG_DEMO_MAP must match built-in catalog codes 1-to-1 with zero orphaned entries',
+  );
 
   for (const exercise of exercises) {
     assert.ok(

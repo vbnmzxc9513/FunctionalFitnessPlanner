@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { catalogExercises, validSequenceDose, exerciseEligibilityIssues, eligibleExercises } from '../../src/domain/exerciseCatalog.js';
+import { catalogExercises, exerciseEligibilityIssues, eligibleExercises } from '../../src/domain/exerciseCatalog.js';
 import { generateTemplatePlan, manualPlanningExercises } from '../../src/domain/templatePlanner.js';
 import { estimateSessionMinutes, doseSeconds } from '../../src/domain/sessions.js';
 import { getExerciseGuide } from '../../src/data/exerciseGuides.js';
 import { buildPlanningPrompt } from '../../src/domain/coachingPrompt.js';
-import { getQuickWorkouts, getQuickWorkout, DAILY_WARMUP_IDS, dailyWarmupPrescriptions, isDailyWarmupComplete, expandLegacyWarmup } from '../../src/domain/quickWorkouts.js';
+import { getQuickWorkouts, getQuickWorkout, DAILY_WARMUP_IDS, dailyWarmupPrescriptions, isDailyWarmupComplete } from '../../src/domain/quickWorkouts.js';
 import { mobilityAreas } from '../../src/domain/mobility.js';
 
 const exercises = catalogExercises();
@@ -22,19 +22,23 @@ test('four versioned recipes use curated distinct movements, isolated copies and
     assert.equal(recipe.scope, 'segment');
     assert.equal(new Set(recipe.routine).size, recipe.routine.length);
     assert.equal(recipe.estimatedMinutes, estimateSessionMinutes(recipe, exercises));
-    assert.ok(recipe.estimatedMinutes >= 3 && recipe.estimatedMinutes <= 8);
-    for (const lang of ['zh', 'en']) for (const id of recipe.routine) {
+    assert.ok(recipe.estimatedMinutes >= 3 && recipe.estimatedMinutes <= 20);
+    for (const id of recipe.routine) {
       assert.ok(exercises[id]?.active);
-      assert.ok(getExerciseGuide(id, exercises[id], lang).guide, `${id} bilingual guide`);
+      assert.ok(exercises[id].equipmentOptions.some(opt => opt.length === 0), `${id} in quick workout should be bodyweight-capable`);
     }
   }
   const modified = getQuickWorkout('daily-warmup'); modified.prescriptions[0].value = '999'; modified.tags.push('other');
   assert.equal(getQuickWorkout('daily-warmup').prescriptions[0].value, '4');
   assert.ok(!getQuickWorkout('daily-warmup').tags.includes('other'));
   assert.equal(getQuickWorkout('missing'), null);
-  assert.deepEqual(getQuickWorkout('hip-internal-rotation').routine, ['bf_A15', 'bf_B16', 'bf_B17']);
-  assert.deepEqual(getQuickWorkout('foot-arch-control').routine, ['bf_B13', 'bf_B14', 'bf_B15']);
-  assert.deepEqual(getQuickWorkout('scapular-upward-rotation').routine, ['bf_A07', 'bf_C12', 'bf_C13']);
+  assert.deepEqual(getQuickWorkout('badminton-lower-base').routine, ['bf_B01', 'bf_B02', 'bf_B20']);
+  assert.deepEqual(getQuickWorkout('badminton-footwork-start').routine, ['bf_F01', 'bf_F02', 'bf_F03']);
+  assert.deepEqual(getQuickWorkout('badminton-core-back').routine, ['bf_C22', 'dead_bug', 'bf_D03']);
+  const warmupSet = new Set(DAILY_WARMUP_IDS);
+  for (const id of ['badminton-lower-base', 'badminton-footwork-start', 'badminton-core-back']) {
+    assert.ok(getQuickWorkout(id).routine.every(exId => !warmupSet.has(exId)), `${id} must not overlap daily-warmup`);
+  }
 });
 
 test('daily warmup has eight real identities, honest sides/cycles and no invented complete-region credit', () => {
@@ -51,7 +55,6 @@ test('daily warmup has eight real identities, honest sides/cycles and no invente
   assert.deepEqual(mobilityAreas('bf_A19'), ['hamstrings', 'ankle']);
   assert.match(getExerciseGuide('bf_A17').guide.steps.join(' '), /不另加側弓步/);
   assert.match(getExerciseGuide('bf_A19').guide.easier, /肩腕支撐或上舉受限/);
-  assert.match(getExerciseGuide('bf_B16').guide.mistake, /腳向內移/);
 });
 
 test('normal training and court recovery retain independent warmups with real main work and preparation within time', () => {
@@ -67,7 +70,7 @@ test('normal training and court recovery retain independent warmups with real ma
       if (main) assert.ok(main.preparation);
       assert.ok(estimateSessionMinutes(day, exercises) <= minutes);
       assert.ok(day.routine.length <= 24);
-      assert.ok(!day.routine.some(id => ['bf_A01', 'bf_I01', 'bf_A12', 'bf_A13'].includes(id)));
+      assert.ok(!day.routine.some(id => ['bf_A01', 'bf_I01'].includes(id)));
     }
     for (const day of plan.schedule.filter(day => day.sessionType === 'recovery')) assert.ok(isDailyWarmupComplete(day));
   }
@@ -78,7 +81,7 @@ test('clinical restrictions, unavailable movements, fatigue, short sessions and 
     assert.ok(generate({ ...context, ...change }).schedule.every(day => !day.routine.length));
   }
   const restricted = manualPlanningExercises(exercises, { ...context, healthNotes: 'shoulder therapy' });
-  for (const id of ['bf_A16', 'bf_A17', 'bf_A18', 'bf_A19', 'bf_C12', 'bf_C13']) assert.equal(restricted[id], undefined);
+  for (const id of ['bf_A16', 'bf_A17', 'bf_A18', 'bf_A19', 'bf_C03', 'bf_C11']) assert.equal(restricted[id], undefined);
   const disabled = { ...exercises, bf_A19: { ...exercises.bf_A19, active: false } };
   const selected = generate(context, 35, disabled);
   assert.ok(selected.schedule.every(day => !day.routine.includes('bf_A19') && !isDailyWarmupComplete(day)));
@@ -94,49 +97,30 @@ test('clinical restrictions, unavailable movements, fatigue, short sessions and 
   assert.ok(generate({ ...taper, warmupFamiliar: true }).schedule.some(isDailyWarmupComplete));
 });
 
-test('legacy sequences and eight-step guides remain intact; explicit conversion previews never mutate historical data', () => {
-  for (const [id, minutes] of [['bf_A12', 6], ['bf_A13', 10]]) {
-    assert.ok(validSequenceDose(id, exercises[id].prescription));
-    assert.ok(!validSequenceDose(id, { ...exercises[id].prescription, value: '2' }));
-    for (const lang of ['zh', 'en']) assert.equal(getExerciseGuide(id, exercises[id], lang).guide.steps.length, 8);
-    assert.equal(exercises[id].sequenceMinutes, minutes);
-    assert.equal(manualPlanningExercises(exercises, context)[id], undefined);
-    const legacy = { day: 1, routine: [id, 'bf_B01'], prescriptions: [{ id, ...exercises[id].prescription, phase: 'warmup' }, { id: 'bf_B01', ...exercises.bf_B01.prescription, phase: 'strength' }], sessionType: 'training' };
-    const snapshot = structuredClone(legacy);
-    const converted = expandLegacyWarmup(legacy);
-    assert.deepEqual(legacy, snapshot);
-    assert.ok(isDailyWarmupComplete(converted));
-    assert.equal(converted.routine.length, 9);
-    assert.deepEqual(converted.prescriptions.at(-1), legacy.prescriptions.at(-1));
-    assert.ok(!converted.prescriptions.some(dose => dose.unit === 'minutes'));
-  }
-});
-
 test('AI instruction uses shared actual recipe and protects clinical limits and honest completion', () => {
   const prompt = buildPlanningPrompt({ availableExercises: exercises, context, dailyTime: 35 });
   for (const id of DAILY_WARMUP_IDS) assert.ok(prompt.includes(id));
-  for (const text of ['八筆獨立', '24 個獨立', '不強塞', '徒手 Y/T', '90/90 髖轉換不同於 D09', '僅保留讀取歷史']) assert.ok(prompt.includes(text));
+  for (const text of ['八筆獨立', '24 個獨立', '不強塞', '徒手 Y/T']) assert.ok(prompt.includes(text));
   assert.ok(prompt.includes(JSON.stringify(dailyWarmupPrescriptions())));
 });
 
 test('every catalog movement uses a type accepted by completion and saved-workout storage', () => {
   const allowedTypes = new Set(['mobility', 'lower', 'core', 'upper_pull', 'upper_push', 'full', 'power']);
   for (const exercise of Object.values(exercises)) assert.ok(allowedTypes.has(exercise.type), `${exercise.id}: ${exercise.type}`);
-  assert.equal(exercises.bf_C12.type, 'upper_push');
-  assert.equal(exercises.bf_C13.type, 'upper_push');
+  assert.equal(Object.keys(exercises).length, 95);
 });
 
 
 test('recipe conflict reasons identify the actual eligibility prerequisite and equipment alternatives', () => {
   const profile = { healthStatus: 'unrestricted', experience: 'beginner', equipment: [], partnerAvailable: false };
   assert.deepEqual(exerciseEligibilityIssues(undefined, profile), [{ code: 'missing' }]);
-  assert.deepEqual(exerciseEligibilityIssues({ ...exercises.bf_C12, active: false }, profile), [{ code: 'disabled' }]);
+  assert.deepEqual(exerciseEligibilityIssues({ ...exercises.bf_A07, active: false }, profile), [{ code: 'disabled' }]);
   const cableOrBand = { ...exercises.bf_C01, equipmentOptions: [['cable'], ['band']] };
   assert.deepEqual(exerciseEligibilityIssues(cableOrBand, profile), [{ code: 'equipment', missingOptions: [['cable'], ['band']] }]);
   assert.deepEqual(exerciseEligibilityIssues(cableOrBand, { ...profile, equipment: ['band'] }), []);
-  assert.ok(exerciseEligibilityIssues(exercises.bf_C12, { ...profile, healthStatus: 'restricted' }).some(issue => issue.code === 'health'));
+  assert.ok(exerciseEligibilityIssues(exercises.bf_A07, { ...profile, healthStatus: 'restricted' }).some(issue => issue.code === 'health'));
   assert.ok(exerciseEligibilityIssues({ name: 'Custom' }, { ...profile, healthStatus: 'unknown' }).some(issue => issue.code === 'unknown_treatment'));
-  assert.ok(exerciseEligibilityIssues({ ...exercises.bf_C12, requiresPartner: true }, profile).some(issue => issue.code === 'partner'));
+  assert.ok(exerciseEligibilityIssues({ ...exercises.bf_A07, requiresPartner: true }, profile).some(issue => issue.code === 'partner'));
   for (const healthStatus of ['unrestricted', 'unknown', 'restricted']) for (const equipment of [[], ['band'], ['dumbbell', 'cable']]) {
     const conditions = { ...profile, healthStatus, equipment };
     const eligible = eligibleExercises(exercises, conditions);

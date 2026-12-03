@@ -264,26 +264,6 @@ export const DEMO_ARCHETYPES = {
     ],
   },
 
-  // 13. Seated foot / toe tripod control
-  seated_foot_control: {
-    view: 'side',
-    duration: 2800,
-    defaultProp: 'bench',
-    propMeta: { benchX: 96, benchW: 68, benchY: 144 },
-    defaultHighlight: ['frontShin'],
-    phases: {
-      zh: [{ at: 0, label: '坐姿三點貼地' }, { at: 0.25, label: '足弓輕微收縮拱起' }, { at: 0.55, label: '穩定維持控制' }, { at: 0.78, label: '放鬆回復' }],
-      en: [{ at: 0, label: 'Foot tripod setup' }, { at: 0.25, label: 'Activate arch & toes' }, { at: 0.55, label: 'Hold control' }, { at: 0.78, label: 'Relax smoothly' }],
-    },
-    keyframes: [
-      { t: 0.00, p: { head: [134, 72], sh: [130, 92], hip: [130, 136], fKnee: [182, 138], fAnkle: [186, 180], bKnee: [176, 140], bAnkle: [180, 180], fElb: [146, 116], fHand: [170, 130], bElb: [140, 116], bHand: [164, 130] } },
-      { t: 0.45, p: { head: [136, 72], sh: [132, 92], hip: [130, 136], fKnee: [184, 136], fAnkle: [182, 174], bKnee: [176, 140], bAnkle: [180, 180], fElb: [148, 116], fHand: [172, 130], bElb: [140, 116], bHand: [164, 130] } },
-      { t: 0.65, p: { head: [136, 72], sh: [132, 92], hip: [130, 136], fKnee: [184, 136], fAnkle: [182, 174], bKnee: [176, 140], bAnkle: [180, 180], fElb: [148, 116], fHand: [172, 130], bElb: [140, 116], bHand: [164, 130] } },
-      { t: 1.00, p: { head: [134, 72], sh: [130, 92], hip: [130, 136], fKnee: [182, 138], fAnkle: [186, 180], bKnee: [176, 140], bAnkle: [180, 180], fElb: [146, 116], fHand: [170, 130], bElb: [140, 116], bHand: [164, 130] } },
-    ],
-    arc: 'M 178 180 Q 190 168 202 180',
-  },
-
   // 14. Single-leg tripod balance / ball toss
   single_leg_balance: {
     view: 'front',
@@ -319,25 +299,6 @@ export const DEMO_ARCHETYPES = {
       { t: 0.76, p: { head: [156, 90], lSh: [134, 110], rSh: [178, 110], lHip: [144, 156], rHip: [172, 156], lKnee: [104, 168], rKnee: [174, 172], lAnkle: [130, 176], rAnkle: [208, 174], lElb: [122, 136], lHand: [110, 170], rElb: [194, 136], rHand: [204, 170] } },
       { t: 1.00, p: { head: [160, 88], lSh: [138, 108], rSh: [182, 108], lHip: [146, 154], rHip: [174, 154], lKnee: [114, 140], rKnee: [206, 140], lAnkle: [122, 174], rAnkle: [198, 174], lElb: [124, 134], lHand: [112, 168], rElb: [196, 134], rHand: [208, 168] } },
     ],
-  },
-
-  // 16. Prone bent-knee active hip internal rotation
-  prone_hip_ir: {
-    view: 'side',
-    duration: 2800,
-    defaultProp: 'mat',
-    defaultHighlight: ['frontShin', 'frontThigh'],
-    phases: {
-      zh: [{ at: 0, label: '俯臥屈膝 90 度' }, { at: 0.22, label: '小腿緩慢外倒內旋' }, { at: 0.5, label: '無痛終點停頓' }, { at: 0.72, label: '控制回中' }],
-      en: [{ at: 0, label: 'Prone 90° knees' }, { at: 0.22, label: 'Sweep shins out' }, { at: 0.5, label: 'Pain-free hold' }, { at: 0.72, label: 'Return center' }],
-    },
-    keyframes: [
-      { t: 0.00, p: { head: [80, 162], sh: [108, 168], hip: [166, 170], fKnee: [214, 170], fAnkle: [214, 132], bKnee: [220, 168], bAnkle: [220, 132], fElb: [88, 172], fHand: [68, 172], bElb: [94, 170], bHand: [74, 170] } },
-      { t: 0.46, p: { head: [80, 162], sh: [108, 168], hip: [166, 170], fKnee: [214, 170], fAnkle: [242, 144], bKnee: [220, 168], bAnkle: [246, 146], fElb: [88, 172], fHand: [68, 172], bElb: [94, 170], bHand: [74, 170] } },
-      { t: 0.60, p: { head: [80, 162], sh: [108, 168], hip: [166, 170], fKnee: [214, 170], fAnkle: [242, 144], bKnee: [220, 168], bAnkle: [246, 146], fElb: [88, 172], fHand: [68, 172], bElb: [94, 170], bHand: [74, 170] } },
-      { t: 1.00, p: { head: [80, 162], sh: [108, 168], hip: [166, 170], fKnee: [214, 170], fAnkle: [214, 132], bKnee: [220, 168], bAnkle: [220, 132], fElb: [88, 172], fHand: [68, 172], bElb: [94, 170], bHand: [74, 170] } },
-    ],
-    arc: 'M 214 132 Q 232 134 242 144',
   },
 
   // 17. Bench supported single-arm dumbbell row (approved reference)
@@ -1160,25 +1121,6 @@ export const DEMO_ARCHETYPES = {
     arc: 'M 134 122 Q 112 138 98 158',
   },
 
-  // 59. Standing supported alternating knee flexion
-  standing_knee_flex: {
-    view: 'side',
-    duration: 2400,
-    defaultProp: 'wall',
-    defaultHighlight: ['frontThigh', 'frontShin'],
-    phases: {
-      zh: [{ at: 0, label: '手扶穩牆面直立' }, { at: 0.25, label: '順暢屈膝勾向臀部' }, { at: 0.55, label: '輕放換腳交替' }, { at: 0.8, label: '保持核心穩定' }],
-      en: [{ at: 0, label: 'Hand on support' }, { at: 0.25, label: 'Flex knee smoothly' }, { at: 0.55, label: 'Alternate sides' }, { at: 0.8, label: 'Keep torso tall' }],
-    },
-    keyframes: [
-      { t: 0.00, p: { head: [186, 52], sh: [182, 72], hip: [178, 114], fKnee: [182, 148], fAnkle: [180, 180], bKnee: [176, 148], bAnkle: [174, 180], fElb: [214, 86], fHand: [246, 84], bElb: [176, 98], bHand: [178, 122] } },
-      { t: 0.26, p: { head: [186, 52], sh: [182, 72], hip: [178, 114], fKnee: [184, 148], fAnkle: [146, 148], bKnee: [176, 148], bAnkle: [174, 180], fElb: [214, 86], fHand: [246, 84], bElb: [176, 98], bHand: [178, 122] } },
-      { t: 0.50, p: { head: [186, 52], sh: [182, 72], hip: [178, 114], fKnee: [182, 148], fAnkle: [180, 180], bKnee: [176, 148], bAnkle: [174, 180], fElb: [214, 86], fHand: [246, 84], bElb: [176, 98], bHand: [178, 122] } },
-      { t: 0.76, p: { head: [186, 52], sh: [182, 72], hip: [178, 114], fKnee: [182, 148], fAnkle: [180, 180], bKnee: [178, 148], bAnkle: [142, 148], fElb: [214, 86], fHand: [246, 84], bElb: [176, 98], bHand: [178, 122] } },
-      { t: 1.00, p: { head: [186, 52], sh: [182, 72], hip: [178, 114], fKnee: [182, 148], fAnkle: [180, 180], bKnee: [176, 148], bAnkle: [174, 180], fElb: [214, 86], fHand: [246, 84], bElb: [176, 98], bHand: [178, 122] } },
-    ],
-  },
-
   // 60. World's greatest stretch / half-kneeling hip flexor stretch
   worlds_greatest_stretch: {
     view: 'side',
@@ -1320,16 +1262,6 @@ export const CATALOG_DEMO_MAP = {
   // Group A: Warmup & Mobility (A01-A19)
   A01: { archetype: 'jog_march', prop: 'none' },
   A02: { archetype: 'ankle_rock', prop: 'wall' },
-  A03: { archetype: 'hip_hinge', prop: 'none' },
-  A04: { archetype: 'reverse_lunge_reach', prop: 'none' },
-  A05: {
-    archetype: 'lateral_lunge',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '寬站距預備' }, { at: 0.2, label: '重心平滑右移' }, { at: 0.5, label: '回中轉換' }, { at: 0.72, label: '重心平滑左移' }],
-      en: [{ at: 0, label: 'Wide base' }, { at: 0.2, label: 'Shift weight right' }, { at: 0.5, label: 'Pass center' }, { at: 0.72, label: 'Shift weight left' }],
-    },
-  },
   A06: { archetype: 'open_book', prop: 'mat' },
   A07: {
     archetype: 'wall_push',
@@ -1347,33 +1279,7 @@ export const CATALOG_DEMO_MAP = {
       en: [{ at: 0, label: 'Light band setup' }, { at: 0.22, label: 'Rotate out smoothly' }, { at: 0.5, label: 'Swing prep control' }, { at: 0.72, label: 'Slow return' }],
     },
   },
-  A09: { archetype: 'wall_angel', prop: 'wall' },
   A10: { archetype: 'cat_cow', prop: 'mat' },
-  A11: {
-    archetype: 'open_book',
-    prop: 'mat',
-    phases: {
-      zh: [{ at: 0, label: '四足穩定骨盆' }, { at: 0.22, label: '胸椎帶動向外旋開' }, { at: 0.52, label: '上背打開停頓' }, { at: 0.74, label: '緩慢回正' }],
-      en: [{ at: 0, label: 'Stable hips' }, { at: 0.22, label: 'Rotate upper back open' }, { at: 0.52, label: 'Thoracic pause' }, { at: 0.74, label: 'Return controlled' }],
-    },
-  },
-  A12: {
-    archetype: 'reverse_lunge_reach',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '動態暖身啟動' }, { at: 0.22, label: '下肢關節活動' }, { at: 0.48, label: '胸椎與肩打開' }, { at: 0.74, label: '流暢銜接下一段' }],
-      en: [{ at: 0, label: 'Warm-up flow start' }, { at: 0.22, label: 'Mobilize hips & legs' }, { at: 0.48, label: 'Open chest & reach' }, { at: 0.74, label: 'Flow to next segment' }],
-    },
-  },
-  A13: {
-    archetype: 'reverse_lunge_reach',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '全身動態流程' }, { at: 0.22, label: '髖踝漸進暖開' }, { at: 0.48, label: '上肢肩胛伸展' }, { at: 0.74, label: '準備進入主訓練' }],
-      en: [{ at: 0, label: 'Full-body flow' }, { at: 0.22, label: 'Open hips & ankles' }, { at: 0.48, label: 'Overhead reach' }, { at: 0.74, label: 'Ready for training' }],
-    },
-  },
-  A14: { archetype: 'standing_knee_flex', prop: 'wall' },
   A15: { archetype: 'seated_90_90', prop: 'mat' },
   A16: { archetype: 'child_pose_rock', prop: 'mat' },
   A17: { archetype: 'worlds_greatest_stretch', prop: 'mat' },
@@ -1383,7 +1289,6 @@ export const CATALOG_DEMO_MAP = {
   // Group B: Lower Body (B01-B23)
   B01: { archetype: 'split_squat', prop: 'none' },
   B02: { archetype: 'lateral_lunge', prop: 'none' },
-  B03: { archetype: 'hip_hinge', prop: 'band', propMeta: { anchorX: 46, anchorY: 120 } },
   B04: { archetype: 'hip_hinge', prop: 'cable', propMeta: { anchorX: 46, anchorY: 162 } },
   B05: { archetype: 'single_leg_rdl', prop: 'wall' },
   B06: { archetype: 'glute_bridge', prop: 'mat' },
@@ -1400,26 +1305,6 @@ export const CATALOG_DEMO_MAP = {
   B10: { archetype: 'goblet_squat', prop: 'dumbbell' },
   B11: { archetype: 'hip_hinge', prop: 'dumbbell', propMeta: { hands: 'both' } },
   B12: { archetype: 'bulgarian_split_squat', prop: 'bulgarian' },
-  B13: { archetype: 'seated_foot_control', prop: 'bench' },
-  B14: {
-    archetype: 'seated_foot_control',
-    prop: 'bench',
-    phases: {
-      zh: [{ at: 0, label: '足跟前掌貼穩' }, { at: 0.25, label: '大趾與四趾交替抬放' }, { at: 0.55, label: '保持足弓不塌陷' }, { at: 0.8, label: '平穩放鬆' }],
-      en: [{ at: 0, label: 'Foot flat seated' }, { at: 0.25, label: 'Alternate big & small toes' }, { at: 0.55, label: 'Maintain arch' }, { at: 0.8, label: 'Relax smoothly' }],
-    },
-  },
-  B15: { archetype: 'single_leg_balance', prop: 'wall' },
-  B16: {
-    archetype: 'seated_90_90',
-    prop: 'bench',
-    propMeta: { benchX: 112, benchW: 96, benchY: 158 },
-    phases: {
-      zh: [{ at: 0, label: '坐姿挺直穩骨盆' }, { at: 0.22, label: '小腿外擺主動髖內旋' }, { at: 0.52, label: '無痛終點停留' }, { at: 0.74, label: '控制回中' }],
-      en: [{ at: 0, label: 'Tall seated posture' }, { at: 0.22, label: 'Swing foot out (hip IR)' }, { at: 0.52, label: 'Pain-free pause' }, { at: 0.74, label: 'Return center' }],
-    },
-  },
-  B17: { archetype: 'prone_hip_ir', prop: 'mat' },
   B18: {
     archetype: 'split_squat',
     prop: 'dumbbell',
@@ -1495,15 +1380,6 @@ export const CATALOG_DEMO_MAP = {
   },
   C10: { archetype: 'bench_row', prop: 'rowBench' },
   C11: { archetype: 'floor_press', prop: 'dumbbell' },
-  C12: { archetype: 'wall_push', prop: 'wall' },
-  C13: {
-    archetype: 'lateral_raise',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '拇指朝上垂放' }, { at: 0.22, label: '沿肩胛平面斜前上舉' }, { at: 0.5, label: '不聳肩平穩控制' }, { at: 0.72, label: '慢放回位' }],
-      en: [{ at: 0, label: 'Thumbs up ready' }, { at: 0.22, label: 'Raise in scapular plane' }, { at: 0.5, label: 'Control without shrug' }, { at: 0.72, label: 'Slow return' }],
-    },
-  },
   C14: {
     archetype: 'cable_pulldown',
     prop: 'cable',
@@ -1519,27 +1395,9 @@ export const CATALOG_DEMO_MAP = {
   C18: { archetype: 'lateral_raise', prop: 'dumbbell' },
   C19: { archetype: 'biceps_curl', prop: 'dumbbell' },
   C20: { archetype: 'triceps_pushdown', prop: 'cable' },
-  C21: { archetype: 'overhead_triceps', prop: 'dumbbell' },
   C22: { archetype: 'prone_ytwl', prop: 'mat' },
-  C23: {
-    archetype: 'standing_cable_row',
-    prop: 'wall',
-    phases: {
-      zh: [{ at: 0, label: '抓穩門框微後傾' }, { at: 0.24, label: '等長向後夾背發力' }, { at: 0.55, label: '維持背部張力呼吸' }, { at: 0.8, label: '緩慢放鬆' }],
-      en: [{ at: 0, label: 'Grip frame & lean' }, { at: 0.24, label: 'Isometric back pull' }, { at: 0.55, label: 'Hold tension & breathe' }, { at: 0.8, label: 'Ease off gently' }],
-    },
-  },
   C24: { archetype: 'inverted_row', prop: 'bar' },
   C25: { archetype: 'pull_up', prop: 'bar' },
-  C26: {
-    archetype: 'push_up',
-    prop: 'bench',
-    propMeta: { benchX: 190, benchW: 66, benchY: 162 },
-    phases: {
-      zh: [{ at: 0, label: '上斜撐凳全身一直線' }, { at: 0.22, label: '手肘微夾慢下放' }, { at: 0.5, label: '胸口近凳控制' }, { at: 0.72, label: '推起回頂' }],
-      en: [{ at: 0, label: 'Incline plank' }, { at: 0.22, label: 'Lower chest smoothly' }, { at: 0.5, label: 'Controlled bottom' }, { at: 0.72, label: 'Press back up' }],
-    },
-  },
   C27: {
     archetype: 'wrist_control',
     prop: 'badminton',
@@ -1565,7 +1423,6 @@ export const CATALOG_DEMO_MAP = {
   D06: { archetype: 'cable_chop', prop: 'cable' },
   D07: { archetype: 'cable_lift', prop: 'cable' },
   D08: { archetype: 'suitcase_carry', prop: 'dumbbell' },
-  D09: { archetype: 'wall_breathing_90_90', prop: 'wall' },
   D10: {
     archetype: 'cable_chop',
     prop: 'band',
@@ -1584,7 +1441,7 @@ export const CATALOG_DEMO_MAP = {
     },
   },
 
-  // Group E: Power & Plyometrics (E01-E12)
+  // Group E: Power & Plyometrics (E01-E11)
   E01: {
     archetype: 'vertical_jump',
     prop: 'none',
@@ -1613,23 +1470,6 @@ export const CATALOG_DEMO_MAP = {
       en: [{ at: 0, label: 'Ready stance' }, { at: 0.22, label: 'Turn & low hop' }, { at: 0.48, label: 'Stick landing' }, { at: 0.72, label: 'Recover to base' }],
     },
   },
-  E06: {
-    archetype: 'lateral_bound',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '抬膝單腳站穩' }, { at: 0.24, label: '單腳向右小跳' }, { at: 0.52, label: '穩定落地控制' }, { at: 0.76, label: '單腳向左小跳' }],
-      en: [{ at: 0, label: 'Raised-knee balance' }, { at: 0.24, label: 'Hop right on one leg' }, { at: 0.52, label: 'Soft stick' }, { at: 0.76, label: 'Hop left back' }],
-    },
-  },
-  E07: { archetype: 'single_leg_hop', prop: 'none' },
-  E08: {
-    archetype: 'single_leg_hop',
-    prop: 'none',
-    phases: {
-      zh: [{ at: 0, label: '抬膝單腳預備' }, { at: 0.25, label: '輕快向前小跳' }, { at: 0.52, label: '單腳緩衝穩定' }, { at: 0.76, label: '向後小跳回位' }],
-      en: [{ at: 0, label: 'Raised-knee ready' }, { at: 0.25, label: 'Hop forward lightly' }, { at: 0.52, label: 'Control landing' }, { at: 0.76, label: 'Hop back to start' }],
-    },
-  },
   E09: { archetype: 'single_leg_hop', prop: 'none' },
   E10: {
     archetype: 'single_leg_hop',
@@ -1641,15 +1481,6 @@ export const CATALOG_DEMO_MAP = {
     },
   },
   E11: { archetype: 'dumbbell_thruster', prop: 'dumbbell' },
-  E12: {
-    archetype: 'lateral_bound',
-    prop: 'dumbbell',
-    propMeta: { hands: 'both' },
-    phases: {
-      zh: [{ at: 0, label: '雙手持啞鈴蓄力' }, { at: 0.22, label: '爆發跳轉 90 度' }, { at: 0.48, label: '屈髖屈膝定住吸震' }, { at: 0.74, label: '穩定跳回原位' }],
-      en: [{ at: 0, label: 'Load with dumbbells' }, { at: 0.22, label: 'Explosive turn jump' }, { at: 0.48, label: 'Stick & absorb' }, { at: 0.74, label: 'Jump back square' }],
-    },
-  },
 
   // Group F: Badminton Footwork (F01-F06)
   F01: { archetype: 'badminton_lunge', prop: 'badminton' },
@@ -1690,25 +1521,7 @@ export const CATALOG_DEMO_MAP = {
       en: [{ at: 0, label: 'Wait for cue' }, { at: 0.22, label: 'Explode on signal' }, { at: 0.5, label: 'Brake & reset' }, { at: 0.74, label: 'React opposite way' }],
     },
   },
-  G03: { archetype: 'ball_catch_lunge', prop: 'ball' },
-  G04: {
-    archetype: 'single_leg_balance',
-    prop: 'ball',
-    phases: {
-      zh: [{ at: 0, label: '單腳三點踩穩' }, { at: 0.24, label: '平穩拋接小球' }, { at: 0.55, label: '保持膝踝不晃動' }, { at: 0.8, label: '穩定接回控制' }],
-      en: [{ at: 0, label: 'Single-leg tripod' }, { at: 0.24, label: 'Toss & track ball' }, { at: 0.55, label: 'Keep ankle steady' }, { at: 0.8, label: 'Catch smoothly' }],
-    },
-  },
-  G05: { archetype: 'ball_catch_lunge', prop: 'ball' },
   G06: { archetype: 'badminton_lunge', prop: 'badminton' },
-  G07: {
-    archetype: 'lateral_shuffle',
-    prop: 'badminton',
-    phases: {
-      zh: [{ at: 0, label: '觀察對手擊球瞬間' }, { at: 0.2, label: '同步分腿墊步' }, { at: 0.48, label: '預判方向快速啟動' }, { at: 0.74, label: '穩定回位準備' }],
-      en: [{ at: 0, label: 'Read opponent cue' }, { at: 0.2, label: 'Timed split-step' }, { at: 0.48, label: 'React to target side' }, { at: 0.74, label: 'Recover ready' }],
-    },
-  },
   G08: { archetype: 'badminton_lunge', prop: 'badminton' },
 
   // Group H: Recovery, Mobility & Foam Rolling (H01-H13)

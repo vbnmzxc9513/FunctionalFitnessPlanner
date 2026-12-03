@@ -20,8 +20,8 @@ const include = (plan, id, dose = catalog[id].prescription) => {
   return plan;
 };
 
-test('curated catalog has 123 bilingual entries, nine categories and controlled jump doses', () => {
-  assert.equal(Object.keys(catalog).length, 123);
+test('curated catalog has 95 bilingual entries, nine categories and controlled jump doses', () => {
+  assert.equal(Object.keys(catalog).length, 95);
   assert.deepEqual([...new Set(Object.values(catalog).map(item => item.category))].sort(), [...EXERCISE_CATEGORIES].sort());
   assert.deepEqual(Object.keys(catalog), Object.keys(catalogExercises('en')));
   assert.ok(Object.values(catalogExercises('en')).every(item => item.name && item.tip && !/[\u4e00-\u9fff]/.test(item.name + item.tip)));
@@ -81,7 +81,7 @@ test('saved AI doses override global difficulty, and manual removal drops orphan
   assert.equal(prescription('bf_B01', 'lower', 2, catalog.bf_B01, plan.schedule[0]).sets, 1);
   plan.schedule[0].routine = [];
   assert.deepEqual(normalizeSchedule(plan.schedule, catalog)[0].prescriptions, []);
-  assert.equal(prescription('bf_D09', 'core', 2, catalog.bf_D09).unit, 'breaths');
+  assert.equal(prescription('bf_H04', 'mobility', 2, catalog.bf_H04).unit, 'seconds');
 });
 test('default weekly example has recovery slots and a practical rough time budget', () => {
   assert.equal(DEFAULT_SCHEDULE_I18N.zh.length, 5);

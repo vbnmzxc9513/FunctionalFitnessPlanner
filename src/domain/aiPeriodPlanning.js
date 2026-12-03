@@ -9,7 +9,6 @@ import { exerciseBodyParts } from './exerciseTags.js';
 import { doseSeconds, estimateSessionMinutes, sessionSections } from './sessions.js';
 import { MAX_DAY_EXERCISES } from './plannerLimits.js';
 import { exercisePhase, SESSION_PHASES, SESSION_TYPES } from './phases.js';
-import { validSequenceDose } from './exerciseCatalog.js';
 import { prescription } from './training.js';
 import { summarizeRecentPerformance } from './periodAnalytics.js';
 import { libraryGroups } from './library.js';
@@ -284,7 +283,7 @@ export function buildAIPeriodChunkPrompt({
     .filter(region => context.targetRegions.includes(region) && !['legs', 'posterior', 'upper', 'core'].includes(region));
 
   const candidateEntries = Object.entries(eligible)
-    .filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted)
+    .filter(([, exercise]) => exercise.active !== false && !exercise.deleted)
     // Always keep DAILY_WARMUP_IDS when any custom-warmup day exists; when all active days lock daily_warmup,
     // omitting the 8 locked IDs saves prompt bytes and prevents accidental duplication.
     .filter(([id]) => hasCustomWarmupDays || !LOCKED_WARMUP_SET.has(id))
@@ -398,7 +397,7 @@ ${JSON.stringify({
    - power / footwork / reaction 類動作的 phase 必須是 "skill"。
    - 每個 training 日的第一個 strength 動作**必須提供 preparation 準備組**（sets 1–2、value "4–6" 或短秒數、restSeconds 0–120、具體輕量暖身指令 instruction）。
    - 參考候選動作的 jumpContacts：額外 E 類跳躍單日總落地（jumpContacts × sets × 最大次數 × 雙側2）上限 24 次，且不與跳繩 I04 同日。
-   - 禁止使用舊序列 bf_A12、bf_A13；預設採八段動態拉伸暖身（不以 bf_A01 取代暖身），若學員明確手選 bf_A01 或 bf_I01–I04 可依時間與負荷納入 accessory／恢復有氧槽位。
+   - 預設採八段動態拉伸暖身（不以 bf_A01 取代暖身），若學員明確手選 bf_A01 或 bf_I01–I04 可依時間與負荷納入 accessory／恢復有氧槽位。
 5. 時間控管：請直接加總所選候選動作的 estMin（含雙側、組間休息與轉換；若增減組數或加上準備組請依比例估算），務必安全落在各日 remainingMinutes 內且總時間不超過每日上限 ${dailyTime} 分鐘；估時會對每個階段無條件進位，請預留 2–3 分鐘安全緩衝，不足時減少組數或動作數，不硬塞。
 6. 劑量限制：sets 1–5 整數；value 為數字或範圍如 "8–10"（reps/seconds/breaths 上限 120，minutes 上限 ${dailyTime}）；restSeconds 0–300 整數；preparation 的 value reps/breaths 上限 8、seconds 上限 30。
 7. 每天提供非空 theme（當日重點）、concept（與羽球動作的動力鏈連結）、coachAdvice（與球日銜接與當日體感提醒）、warmupNote（說明暖身與主項銜接）、cooldownNote（說明收尾安排或省略原因）。
@@ -581,7 +580,6 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
   const lockedWarmupSet = new Set(DAILY_WARMUP_IDS);
   const requiredSet = new Set(
     dailyRequiredIds.filter(id => Object.hasOwn(eligible, id)
-      && !['bf_A12', 'bf_A13'].includes(id)
       && !(policy.warmupMode === 'daily_warmup' && lockedWarmupSet.has(id))
       && (sessionType !== 'recovery' || isRecoveryAllowedExercise(id, eligible[id]))),
   );
@@ -592,20 +590,14 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
     if (dose && typeof dose.id === 'string' && !rawDoseById.has(dose.id)) rawDoseById.set(dose.id, dose);
   }
 
-  // Filter routine to unique eligible exercises, excluding legacy warmups and locked duplicates on daily_warmup days.
+  // Filter routine to unique eligible exercises, excluding locked duplicates on daily_warmup days.
   const seen = new Set();
   const filteredIds = [];
-  let hasSequence = false;
   for (const id of [...rawRoutine, ...requiredSet]) {
     if (typeof id !== 'string' || seen.has(id) || !Object.hasOwn(eligible, id)) continue;
-    if (['bf_A12', 'bf_A13'].includes(id)) continue;
     if (policy.warmupMode === 'daily_warmup' && lockedWarmupSet.has(id)) continue;
     const ex = eligible[id];
     if (sessionType === 'recovery' && !isRecoveryAllowedExercise(id, ex)) continue;
-    if (ex.sequenceMinutes) {
-      if (hasSequence) continue;
-      hasSequence = true;
-    }
     seen.add(id);
     filteredIds.push(id);
   }
@@ -628,18 +620,6 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
       } else if (!['warmup', 'recovery', 'cooldown'].includes(phase)) {
         phase = 'recovery';
       }
-    }
-
-    if (ex.sequenceMinutes && (!rawDose || !validSequenceDose(id, rawDose))) {
-      return {
-        id,
-        sets: starter.sets ?? 1,
-        value: String(starter.value ?? '1'),
-        unit: VALID_DOSE_UNITS.has(starter.unit) ? starter.unit : 'minutes',
-        restSeconds: clampInt(starter.restSeconds, 0, 300, 0),
-        perSide: !!starter.perSide,
-        phase,
-      };
     }
 
     const unit = rawDose && VALID_DOSE_UNITS.has(rawDose.unit)
@@ -727,8 +707,7 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
     const fallbackWarmupId = Object.keys(eligible).find(
       id => !extraPrescriptions.some(d => d.id === id)
         && id !== 'bf_A01'
-        && ['warmup', 'recovery'].includes(eligible[id]?.category)
-        && !eligible[id]?.sequenceMinutes,
+        && ['warmup', 'recovery'].includes(eligible[id]?.category),
     );
     if (fallbackWarmupId) {
       const ex = eligible[fallbackWarmupId];
@@ -916,9 +895,6 @@ export function mergeAndValidateAIPeriodChunk(raw, {
 
     const rawRoutine = Array.isArray(aiDay.routine) ? aiDay.routine : [];
     const rawPrescriptions = Array.isArray(aiDay.prescriptions) ? aiDay.prescriptions : [];
-    if (rawRoutine.some(id => ['bf_A12', 'bf_A13'].includes(id))) {
-      throw new Error(`AI_LEGACY_WARMUP:${date}`);
-    }
     if (rawPrescriptions.some(dose => dose?.id === 'bf_A01' && ['warmup', 'recovery'].includes(dose.phase))) {
       throw new Error(`AI_AEROBIC_WARMUP:${date}`);
     }

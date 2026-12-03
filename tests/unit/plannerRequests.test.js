@@ -44,16 +44,13 @@ test('five selected lower-body movements and selected mobility are actually dist
   }
 });
 
-test('aerobic and conditioning moves (A01, I01–I04) are selectable without stretch_opening/metadata blocks while legacy A12/A13 stay excluded', () => {
+test('aerobic and conditioning moves (A01, I01–I04) are selectable without metadata blocks', () => {
   const fullContext = { ...context, equipment: ['dumbbell', 'band', 'cable', 'foam_roller', 'jump_rope', 'racket', 'shuttlecock'], partnerAvailable: true };
   const available = manualPlanningExercises(exercises, fullContext);
   const recommended = recommendWeeklyChoices(exercises, fullContext, 'balanced', available);
   for (const id of ['bf_A01', 'bf_I01', 'bf_I02', 'bf_I03', 'bf_I04']) {
     assert.equal(weeklyChoiceBlockReason(id, exercises, fullContext, available), null, `${id} should not be blocked`);
     assert.ok(recommended.includes(id), `${id} should appear in eligible recommendations`);
-  }
-  for (const id of ['bf_A12', 'bf_A13']) {
-    assert.equal(weeklyChoiceBlockReason(id, exercises, fullContext, available), 'stretch_opening');
   }
   const withAerobic = make({ weeklyExerciseIds: ['bf_A01', 'bf_I02'] }, 40);
   assert.ok(withAerobic.sessions.some(day => day.routine.includes('bf_A01')));
@@ -79,26 +76,24 @@ test('starred favorite exercises are softly preferred within matching movement-p
   }
 });
 
-test('legacy flow availability does not change the independent opening or invent coverage for unlisted stretches', () => {
-  const modified = Object.fromEntries(Object.entries(exercises).map(([id, exercise]) => [id, ['A12', 'A13'].includes(exercise.catalogCode) ? { ...exercise, active: false } : exercise]));
-  const result = make({ trainingDays: [1, 4], badmintonDays: [] }, 40, modified);
+test('independent opening preserves daily warmups and does not invent coverage for deactivated stretches', () => {
+  const result = make({ trainingDays: [1, 4], badmintonDays: [] }, 40, exercises);
   assert.ok(result.sessions.filter(day => day.routine.length).every(isDailyWarmupComplete));
-  assert.ok(scheduledMobility(result.sessions, modified).filter(row => ['thoracic', 'hip_rotation', 'hamstrings', 'ankle'].includes(row.area)).every(row => row.dates.length > 0));
+  assert.ok(scheduledMobility(result.sessions, exercises).filter(row => ['thoracic', 'hip_rotation', 'hamstrings', 'ankle'].includes(row.area)).every(row => row.dates.length > 0));
   for (const day of result.sessions.filter(day => day.sessionType === 'training')) {
     assert.ok(day.prescriptions.filter(dose => dose.phase === 'warmup').length >= 8);
-    assert.ok(day.routine.every(id => modified[id].active !== false));
-    assert.ok(day.routine.length <= 24 && estimateSessionMinutes(day, modified) <= 40);
+    assert.ok(day.routine.every(id => exercises[id].active !== false));
+    assert.ok(day.routine.length <= 24 && estimateSessionMinutes(day, exercises) <= 40);
   }
-  const limited = Object.fromEntries(Object.entries(modified).map(([id, exercise]) => [id, mobilityAreas(id, modified).includes('shoulder') ? { ...exercise, active: false } : exercise]));
+  const limited = Object.fromEntries(Object.entries(exercises).map(([id, exercise]) => [id, mobilityAreas(id, exercises).includes('shoulder') ? { ...exercise, active: false } : exercise]));
   const gap = make({ badmintonDays: [] }, 40, limited);
   assert.deepEqual(scheduledMobility(gap.sessions, limited).find(row => row.area === 'shoulder').dates, []);
 });
 
-test('legacy compact-flow preferences are excluded from new plans while keeping independent warmups', () => {
-  const result = make({ weeklyExerciseIds: ['bf_A12'] });
-  assert.ok(result.sessions.every(day => !day.routine.includes('bf_A12')));
+test('unknown weekly preferences are ignored while keeping independent warmups and full mobility coverage', () => {
+  const result = make({ weeklyExerciseIds: ['bf_UNKNOWN'] });
+  assert.ok(result.sessions.every(day => !day.routine.includes('bf_UNKNOWN')));
   assert.ok(result.sessions.some(isDailyWarmupComplete));
-  for (const day of result.sessions) assert.ok(day.routine.filter(id => exercises[id].sequenceMinutes).length <= 1);
   assert.ok(scheduledMobility(result.sessions).every(row => row.dates.length > 0));
 });
 

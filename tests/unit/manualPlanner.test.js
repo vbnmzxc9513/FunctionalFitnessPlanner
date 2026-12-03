@@ -13,7 +13,7 @@ const exercises = catalogExercises();
 const eligible = eligibleExercises(exercises, { equipment: ['dumbbell', 'band', 'cable', 'foam_roller', 'jump_rope', 'platform', 'racket', 'shuttlecock', 'ball', 'screen', 'pullup_bar'], partnerAvailable: true, experience: 'advanced', healthStatus: 'unrestricted' });
 const options = phase => ({ exercises, eligibleExercises: eligible, phase });
 const empty = () => createManualSession('2026-10-19');
-const withWarmup = () => addManualExercises(empty(), ['bf_A13'], options('warmup'));
+const withWarmup = () => addManualExercises(empty(), ['bf_A16'], options('warmup'));
 const memoryStorage = () => {
   const values = new Map();
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
@@ -31,7 +31,7 @@ test('nonconsecutive dates span at most 28 inclusive days and derive correct cro
 
 test('batch addition is all-or-nothing for capacity, duplicates and unavailable equipment', () => {
   let session = withWarmup();
-  session = addManualExercises(session, ['bf_B01', 'bf_B02', 'bf_B03', 'bf_B05', 'bf_B06', 'bf_B07'], options('strength'));
+  session = addManualExercises(session, ['bf_B01', 'bf_B02', 'bf_B04', 'bf_B05', 'bf_B06', 'bf_B07'], options('strength'));
   const before = structuredClone(session);
   const full = { ...session, routine: Array.from({ length: 24 }, (_, index) => `existing_${index}`) };
   assert.throws(() => addManualExercises(full, ['bf_C01'], options('accessory')), /MANUAL_CAPACITY/);
@@ -56,19 +56,10 @@ test('the provided eligibility map remains authoritative for clinical, partner a
 test('required region tags and multilingual aliases find the intended catalog movements', () => {
   const expected = { legs: 'bf_B01', chest: 'bf_C11', back: 'bf_C01', serratus: 'bf_C07', thoracic: 'bf_A06', hip: 'bf_A15', leg_stretch: 'bf_H05' };
   for (const [region, id] of Object.entries(expected)) assert.ok(filterManualExercises(exercises, eligible, { region }).some(([value]) => value === id), region);
-  for (const [query, id] of [['9090髖', 'bf_A13'], ['open book', 'bf_A06'], ['腿拉伸', 'bf_H05'], ['前锯肌', 'bf_C07'], ['A13', 'bf_A13']]) {
+  for (const [query, id] of [['90/90', 'bf_A15'], ['open book', 'bf_A06'], ['腿拉伸', 'bf_H05'], ['前锯肌', 'bf_C07'], ['A16', 'bf_A16']]) {
     assert.ok(filterManualExercises(exercises, eligible, { query }).some(([value]) => value === id), query);
   }
   assert.ok(filterManualExercises(exercises, eligible, { type: 'static', region: 'leg_stretch' }).every(([, exercise]) => exercise.category === 'recovery'));
-});
-
-test('a complete warmup consumes one slot and retains its fixed total time', () => {
-  const session = withWarmup();
-  assert.equal(session.routine.length, 1);
-  assert.deepEqual(session.prescriptions[0], { id: 'bf_A13', phase: 'warmup', sets: 1, value: '10', unit: 'minutes', restSeconds: 0, perSide: false });
-  assert.throws(() => addManualExercises(session, ['bf_A12'], options('warmup')), /MANUAL_SEQUENCE_LIMIT/);
-  assert.throws(() => updateManualPrescription(session, 'bf_A13', { value: '4', unit: 'reps' }, { exercises }), /MANUAL_SEQUENCE_DOSE/);
-  assert.doesNotThrow(() => prepareManualPreview([session], { exercises, eligibleExercises: eligible, today: '2026-10-19' }));
 });
 
 test('an exact exercise can move phase and change sets, per-side dose and rest without changing its neighbor', () => {
@@ -83,7 +74,7 @@ test('an exact exercise can move phase and change sets, per-side dose and rest w
 });
 
 test('all six phases survive hydration, copy, reorder and the native validator', () => {
-  const ids = ['bf_A02', 'bf_F01', 'bf_B01', 'bf_C07', 'bf_A03', 'bf_H05'];
+  const ids = ['bf_A02', 'bf_F01', 'bf_B01', 'bf_C07', 'bf_A15', 'bf_H05'];
   let session = empty();
   SESSION_PHASES.forEach((phase, index) => { session = addManualExercises(session, [ids[index]], options(phase)); });
   const copy = copyManualSession(session, '2026-10-21', { exercises });
@@ -97,11 +88,11 @@ test('all six phases survive hydration, copy, reorder and the native validator',
 test('moving or removing the first strength lift retains a visible preparation set for the next lift', () => {
   let session = addManualExercises(withWarmup(), ['bf_B01', 'bf_B02'], options('strength'));
   const moved = reorderManualExercise(session, 'bf_B02', -1, exercises);
-  assert.deepEqual(moved.routine, ['bf_A13', 'bf_B02', 'bf_B01']);
+  assert.deepEqual(moved.routine, ['bf_A16', 'bf_B02', 'bf_B01']);
   assert.ok(moved.prescriptions.find(dose => dose.id === 'bf_B02').preparation);
   assert.doesNotThrow(() => validateGeneratedDay(moved, exercises, 240));
   session = removeManualExercise(session, 'bf_B01', { exercises });
-  assert.deepEqual(session.routine, ['bf_A13', 'bf_B02']);
+  assert.deepEqual(session.routine, ['bf_A16', 'bf_B02']);
   assert.ok(session.prescriptions.find(dose => dose.id === 'bf_B02').preparation);
 });
 
@@ -110,9 +101,9 @@ test('preview blocks an unfinished training draft and never silently removes sel
   const original = structuredClone(session);
   assert.throws(() => prepareManualPreview([session], { exercises, eligibleExercises: eligible }), /AI_WARMUP_MISSING/);
   assert.deepEqual(session, original);
-  const complete = addManualExercises(session, ['bf_A13'], options('warmup'));
-  assert.throws(() => prepareManualPreview([complete], { exercises, eligibleExercises: eligible, dailyTime: 10 }), /AI_SESSION_TOO_LONG/);
-  assert.deepEqual(complete.routine, ['bf_A13', 'bf_B01']);
+  const complete = addManualExercises(session, ['bf_A16'], options('warmup'));
+  assert.throws(() => prepareManualPreview([complete], { exercises, eligibleExercises: eligible, dailyTime: 5 }), /AI_SESSION_TOO_LONG/);
+  assert.deepEqual(complete.routine, ['bf_A16', 'bf_B01']);
   assert.throws(() => addManualExercises(empty(), ['bf_F01'], options('strength')), /INVALID_AI_EXERCISE_PHASE/);
 });
 
@@ -156,7 +147,7 @@ test('corrupt or cross-scope saved drafts fail visibly and are not deleted or si
   assert.throws(() => loadManualDraft('alice', { storage, exercises }), /MANUAL_INVALID_DRAFT/);
   storage.setItem(key, JSON.stringify({ version: 1, scope: 'bob', sessions: [empty()] }));
   assert.throws(() => loadManualDraft('alice', { storage, exercises }), /MANUAL_INVALID_DRAFT/);
-  const invalid = empty(); invalid.routine = ['bf_A13']; invalid.prescriptions = [{ ...exercises.bf_A13.prescription, id: 'bf_A13', phase: 'missing' }];
+  const invalid = empty(); invalid.routine = ['bf_A16']; invalid.prescriptions = [{ ...exercises.bf_A16.prescription, id: 'bf_A16', phase: 'missing' }];
   assert.throws(() => hydrateManualSession(invalid, exercises), /MANUAL_INVALID_DRAFT/);
 });
 

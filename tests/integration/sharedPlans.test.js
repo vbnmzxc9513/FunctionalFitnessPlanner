@@ -38,7 +38,7 @@ beforeEach(async () => { await environment.clearFirestore(); if (!auth.currentUs
 after(async () => { await signOut(auth); await environment.cleanup(); });
 
 test('basic gym movements and existing shoulder press publish without mismatched catalog whitelists', async () => {
-  const exercises = catalogExercises(), routine = ['bf_C17','bf_C18','bf_C19','bf_C20','bf_C21','bf_B19','shoulder_press'];
+  const exercises = catalogExercises(), routine = ['bf_C17','bf_C18','bf_C19','bf_C20','bf_B19','shoulder_press'];
   const payload = createPlanPayload([{ routine, prescriptions:routine.map(id => ({ id, ...exercises[id].prescription, phase:exercisePhase({},id,exercises[id]) })) }], { name:'基本肌力', exercises });
   const id = await createSharedPlan(uid,payload);
   await signOut(auth);
@@ -46,7 +46,7 @@ test('basic gym movements and existing shoulder press publish without mismatched
 });
 
 test('new dumbbell power movements publish and reload through a real anonymous short link', async () => {
-  const exercises = catalogExercises(), routine = ['bf_E11', 'bf_E12'];
+  const exercises = catalogExercises(), routine = ['bf_E11', 'bf_E01'];
   const payload = createPlanPayload([{ routine, prescriptions: routine.map(id => ({ id, ...exercises[id].prescription, phase: 'skill' })) }], { name: '啞鈴力量傳導', exercises });
   const id = await createSharedPlan(uid, payload);
   await signOut(auth);
@@ -76,7 +76,7 @@ test('a real short link anonymously reconstructs the exact bounded public copy a
 });
 
 test('28 days and 224 doses with eight preparation sets commit in 254 writes within rule budgets', async () => {
-  const routine = Array.from({ length: 8 }, (_, index) => `bf_B0${index + 1}`);
+  const routine = ['bf_B01', 'bf_B02', 'bf_B04', 'bf_B05', 'bf_B06', 'bf_B07', 'bf_B08', 'bf_B09'];
   const prescriptions = routine.map(id => ({ id, phase: 'strength', sets: 2, value: '6', unit: 'reps', restSeconds: 60, perSide: false,
     preparation: { sets: 1, value: '4', unit: 'reps', restSeconds: 30, perSide: false, instruction: 'PRIVATE_INSTRUCTION' } }));
   const payload = { ...createPlanPayload(Array.from({ length: 28 }, (_, offset) => ({ offset, routine, prescriptions })), { name: 'Four weeks' }), v: 2 };
@@ -120,14 +120,12 @@ test('public documents are immutable and even their owner cannot fill missing sl
   await assertFails(setDoc(doc(firestore, registryPath(id)), { uid, createdAt: serverTimestamp() }));
 });
 
-test('eight-slot bounds, sequence and power constraints are enforced by public rules', async () => {
+test('eight-slot bounds and power constraints are enforced by public rules', async () => {
   const context = environment.authenticatedContext(uid);
   await assertFails(rawBatch(context, nextId(), fixture(), records => { records.push([records[3][0].replace('/doses/0', '/doses/8'), records[3][1]]); }));
   const jumping = createPlanPayload([{ routine: ['bf_E03'] }], { name: 'Jump' });
   await assertFails(rawBatch(context, nextId(), jumping, records => { records[3][1].phase = 'strength'; }));
   await assertFails(rawBatch(context, nextId(), jumping, records => { Object.assign(records[3][1], { sets: 5, value: '6', perSide: true }); }));
-  const sequence = createPlanPayload([{ routine: ['bf_A13'] }], { name: 'Sequence' });
-  await assertFails(rawBatch(context, nextId(), sequence, records => { records[3][1].value = '1'; }));
 });
 
 test('loading fails closed for incomplete or cross-document inconsistent public copies', async () => {

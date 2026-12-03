@@ -20,12 +20,12 @@ const date = localDate(), week = getWeekString();
 const day = new Date(`${date}T12:00:00`).getDay() || 7;
 const exercises = catalogExercises();
 const range = { from: date, to: date };
-const extra = ['A02', 'A03', 'A04', 'A05', 'A08', 'A09', 'A11', 'A14', 'B13', 'B14', 'B15', 'B16', 'B17', 'C12', 'C13', 'D09'];
+const extra = ['A02', 'B01', 'B02', 'B05', 'B06', 'B07', 'B08', 'B20', 'C03', 'C09', 'C22', 'D03', 'D04', 'H01', 'H03', 'H04'];
 const prescriptions = [...dailyWarmupPrescriptions(), ...extra.map(code => ({ id: `bf_${code}`, ...exercises[`bf_${code}`].prescription,
-  phase: code === 'D09' ? 'cooldown' : /^[BC]/.test(code) || code === 'A08' ? 'accessory' : 'warmup' }))]
+  phase: code.startsWith('H') ? 'cooldown' : /^[BCD]/.test(code) ? 'accessory' : 'warmup' }))]
   .sort((a, b) => SESSION_PHASES.indexOf(a.phase) - SESSION_PHASES.indexOf(b.phase));
 const session = { date, week, day, name: '24 independent exercises', theme: '', concept: '', coachAdvice: '', warmupNote: 'Eight independent movements.',
-  cooldownNote: 'Easy breathing.', sessionType: 'training', routine: prescriptions.map(dose => dose.id), prescriptions };
+  cooldownNote: 'Easy stretching.', sessionType: 'training', routine: prescriptions.map(dose => dose.id), prescriptions };
 let environment, uid;
 before(async () => {
   environment = await initializeTestEnvironment({ projectId: 'demo-fitness-planner', firestore: { rules: await readFile('firestore.rules', 'utf8') } });
@@ -35,7 +35,7 @@ beforeEach(async () => { await environment.clearFirestore(); });
 after(async () => { await signOut(auth); await environment.cleanup(); });
 const apply = async () => applyPeriodPlan(uid, { range, sessions: [session], profile: { time: 240, context: { healthStatus: 'unrestricted' } },
   expectedState: (await loadPeriodState(uid, range)).expectedState });
-function record(id = 'bf_B17') {
+function record(id = 'bf_B20') {
   const dose = prescriptions.find(item => item.id === id);
   return { week, day, date, exerciseId: id, variant: 'bodyweight', loadKg: null, loadBasis: 'none', resistanceLabel: '', unit: dose.unit,
     perSide: dose.perSide, sets: [{ value: 1, otherSide: dose.perSide ? 1 : null }], rir: null, quality: 'unknown', symptoms: 'unknown',
@@ -64,9 +64,9 @@ test('completion snapshots join all independent doses and a new actual cannot fo
   assert.equal(snapshot.prescriptions.length, 24);
   assert.equal(Object.hasOwn(snapshot, 'v'), false);
   assert.deepEqual(snapshot.prescriptions, prescriptions);
-  for (const id of ['bf_C12', 'bf_C13']) await setCompletion(uid, week, day, id, true, exercises[id]);
+  for (const id of ['bf_C09', 'bf_C22']) await setCompletion(uid, week, day, id, true, exercises[id]);
   const controls = (await getDoc(userDoc(uid, 'progress', week))).data();
-  for (const id of ['bf_C12', 'bf_C13']) assert.equal(controls.completed[`day${day}_${id}`], true, 'new scapular controls support independent completion');
+  for (const id of ['bf_C09', 'bf_C22']) assert.equal(controls.completed[`day${day}_${id}`], true, 'upper control exercises support independent completion');
   const actual = record();
   await assert.rejects(saveTrainingLog(uid, { ...actual, planned: { ...actual.planned, value: '99' } }, { expectedRevision: 1 }), /PLAN_CHANGED/);
   assert.equal((await getDoc(userDoc(uid, 'trainingLogs', trainingLogId(actual)))).exists(), false);
@@ -92,16 +92,16 @@ test('guest migration copies 24-dose chunks atomically, retries idempotently and
   assert.deepEqual((await getDoc(userDoc(uid, 'trainingLogs', trainingLogId(actual)))).data(), actual);
 });
 
-test('legacy per-exercise dates and completed sequence facts remain one historical movement after migration', async () => {
-  const dose = { id: 'bf_A13', ...exercises.bf_A13.prescription, phase: 'warmup' };
-  const metadata = { date, week, day, name: 'Historical sequence', theme: '', concept: '', coachAdvice: '', warmupNote: 'Historical sequence.',
-    cooldownNote: 'Optional.', sessionType: 'training', routine: ['bf_A13'], revision: 1, periodId: 'legacy-migration' };
+test('legacy per-exercise dates and completed facts remain one historical movement after migration', async () => {
+  const dose = { id: 'bf_A02', ...exercises.bf_A02.prescription, phase: 'warmup' };
+  const metadata = { date, week, day, name: 'Historical warmup', theme: '', concept: '', coachAdvice: '', warmupNote: 'Historical warmup.',
+    cooldownNote: 'Optional.', sessionType: 'training', routine: ['bf_A02'], revision: 1, periodId: 'legacy-migration' };
   const ref = userDoc(uid, 'dateSessions', date), batch = writeBatch(ref.firestore);
   batch.set(ref, metadata);
-  batch.set(userDoc(uid, 'dateDoses', `${date}_bf_A13`), { date, exerciseId: dose.id, revision: 1, dose });
+  batch.set(userDoc(uid, 'dateDoses', `${date}_bf_A02`), { date, exerciseId: dose.id, revision: 1, dose });
   await batch.commit();
-  await setCompletion(uid, week, day, dose.id, true, exercises.bf_A13);
-  const actual = { ...record(), exerciseId: dose.id, unit: dose.unit, perSide: dose.perSide, sets: [{ value: 1, otherSide: null }], planned: plannedSnapshot(dose) };
+  await setCompletion(uid, week, day, dose.id, true, exercises.bf_A02);
+  const actual = { ...record(), exerciseId: dose.id, unit: dose.unit, perSide: dose.perSide, sets: [{ value: 1, otherSide: dose.perSide ? 1 : null }], planned: plannedSnapshot(dose) };
   await saveTrainingLog(uid, actual, { expectedRevision: 1 });
   const captured = await captureGuestData(uid);
   await signOut(auth);
@@ -113,6 +113,6 @@ test('legacy per-exercise dates and completed sequence facts remain one historic
   assert.equal((await getDocs(userCollection(uid, 'trainingLogs'))).size, 1);
   assert.deepEqual((await getDoc(userDoc(uid, 'trainingLogs', trainingLogId(actual)))).data(), actual);
   const progress = (await getDoc(userDoc(uid, 'progress', week))).data();
-  assert.deepEqual(progress.completed, { [`day${day}_bf_A13`]: true });
-  assert.deepEqual(progress.scheduleSnapshot.find(item => item.day === day).routine, ['bf_A13']);
+  assert.deepEqual(progress.completed, { [`day${day}_bf_A02`]: true });
+  assert.deepEqual(progress.scheduleSnapshot.find(item => item.day === day).routine, ['bf_A02']);
 });

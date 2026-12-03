@@ -79,7 +79,7 @@ try {
     for (const key of ['equipment_dumbbell', 'equipment_band']) await label(TRANSLATIONS.zh[key], '[data-testid="quiz-equipment"]');
     for (const day of [2, 5]) await clickSelector(`[data-testid="quiz-schedule"] label:has(input[aria-label=${JSON.stringify(TRANSLATIONS.zh.allDayNames[day - 1])}])`);
     await click('下一步'); await label('胸椎／上背', '[data-regions="stiffnessRegions"]'); await click('下一步');
-    const selected = [await choose('B03'), await choose('D01'), await choose('A06', '暖身'), await choose('H03', '收操')];
+    const selected = [await choose('B05'), await choose('D01'), await choose('A06', '暖身'), await choose('H03', '收操')];
     assert.equal(await draft(), null, `${layout}: choosing movements does not create a plan`);
     await page.reload({ waitUntil: 'networkidle2' }); await visible('[data-testid="first-plan"]');
     assert.deepEqual(await choices(), selected, `${layout}: questionnaire choices survive reload in the same week`); await openAutomaticPlanning(page);

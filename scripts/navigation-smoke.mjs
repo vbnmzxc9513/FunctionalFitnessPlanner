@@ -48,7 +48,7 @@ try {
     await back();
     assert.equal(new URL(page.url()).hash, '', 'UI close plus Back never resurrects cold share');
   }
-  const payloadB = createPlanPayload([{ routine: ['bf_A13'] }], { name: 'Navigation B warmup' });
+  const payloadB = createPlanPayload([{ routine: ['bf_A02'] }], { name: 'Navigation B warmup' });
   const longPayload = createPlanPayload(Array.from({ length: 28 }, () => ({ routine: [] })), { name: 'Long navigation C' });
   for (const day of longPayload.days) {
     for (const item of payload.days[0].items) {

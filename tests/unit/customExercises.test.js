@@ -42,7 +42,7 @@ test('basic chest and shoulder presses are discoverable even when equipment make
  assert.equal(available.bf_C17,undefined,'bench press still requires a stable bench');
  const personal=createCustomExercise({...input,equipment:[]});const withPersonal={...rows,custom_mine:personal};
  assert.equal(exerciseSelection(withPersonal,manualPlanningExercises(withPersonal,{healthStatus:'unrestricted',equipment:['dumbbell','cable','platform']}))[0].id,'custom_mine');
- for(const id of ['bf_C17','bf_C18','bf_C19','bf_C20','bf_C21','bf_B19'])assert.ok(rows[id].prescription);
+ for(const id of ['bf_C17','bf_C18','bf_C19','bf_C20','bf_B19'])assert.ok(rows[id].prescription);
 });
 test('manual custom equipment and treatment restrictions cannot be bypassed by declaring tags',()=>{
  const row=createCustomExercise(input),all={custom_one:row};

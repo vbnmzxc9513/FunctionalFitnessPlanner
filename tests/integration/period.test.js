@@ -23,8 +23,8 @@ const profile = { focus: 'strength', time: '240', context: { trainingDays: [1, 2
 const rangeFor = days => ({ from: today, to: shift(today, days - 1) });
 function sessionsFor(range) {
   const base = structuredClone(DEFAULT_SCHEDULE_I18N.zh[3]);
-  base.routine.splice(2, 0, 'bf_A03'); base.routine.push('bf_H03');
-  base.prescriptions.splice(2, 0, { id: 'bf_A03', ...EXERCISES_I18N.zh.bf_A03.prescription, phase: 'warmup' });
+  base.routine.splice(2, 0, 'bf_A02'); base.routine.push('bf_H03');
+  base.prescriptions.splice(2, 0, { id: 'bf_A02', ...EXERCISES_I18N.zh.bf_A02.prescription, phase: 'warmup' });
   base.prescriptions.push({ id: 'bf_H03', ...EXERCISES_I18N.zh.bf_H03.prescription, phase: 'cooldown' });
   return enumeratePeriodDates(range).map(date => ({ ...structuredClone(base), date, week: getWeekString(new Date(`${date}T12:00:00`)), day: new Date(`${date}T12:00:00`).getDay() || 7 }));
 }

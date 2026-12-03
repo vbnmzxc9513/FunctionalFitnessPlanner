@@ -71,7 +71,7 @@ test('serratus selection assigns a real specific accessory while preserving the 
 
 test('fine targets match curated contributing exercises, not any push/pull, stretches or forged names', () => {
   assert.equal(matchesTrainingTarget('serratus', 'bf_C07', exercises.bf_C07), true);
-  for (const id of ['bf_C11', 'bf_A13', 'bf_C01']) assert.equal(matchesTrainingTarget('serratus', id, exercises[id]), false);
+  for (const id of ['bf_C11', 'bf_A16', 'bf_C01']) assert.equal(matchesTrainingTarget('serratus', id, exercises[id]), false);
   assert.equal(matchesTrainingTarget('serratus', 'custom', { ...exercises.bf_C07 }), false);
   assert.equal(matchesTrainingTarget('calves', 'bf_B07', exercises.bf_B07), true);
   assert.equal(matchesTrainingTarget('calves', 'bf_F01', exercises.bf_F01), false);

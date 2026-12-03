@@ -36,21 +36,3 @@ export function isDailyWarmupComplete(day) {
   return DAILY_WARMUP_IDS.every(id => day.routine?.includes(id)
     && day.prescriptions?.some(dose => dose.id === id && ['warmup', 'recovery'].includes(dose.phase)));
 }
-
-/** Preview conversion only. Callers check date/record protection and obtain the
- * user's explicit choice before storing this returned copy. No completion or
- * log record is created or expanded here. */
-export function expandLegacyWarmup(day) {
-  const legacy = new Set(['bf_A12', 'bf_A13']);
-  if (!day?.routine?.some(id => legacy.has(id))) return structuredClone(day);
-  const legacyDose = day.prescriptions?.find(dose => legacy.has(dose.id));
-  const phase = legacyDose?.phase === 'recovery' ? 'recovery' : 'warmup';
-  const originals = (day.prescriptions || []).filter(dose => !legacy.has(dose.id));
-  const existing = new Set((day.routine || []).filter(id => !legacy.has(id)));
-  const added = dailyWarmupPrescriptions(phase).filter(dose => !existing.has(dose.id));
-  const first = day.routine.findIndex(id => legacy.has(id));
-  const routine = day.routine.filter(id => !legacy.has(id));
-  routine.splice(first, 0, ...added.map(dose => dose.id));
-  const prescriptions = routine.map(id => structuredClone(originals.find(dose => dose.id === id) || added.find(dose => dose.id === id))).filter(Boolean);
-  return { ...structuredClone(day), routine, prescriptions };
-}

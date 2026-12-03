@@ -227,7 +227,7 @@ export default function QuickPlanForm({
     const weeklySet = new Set(Array.isArray(rawWeeklyIds) ? rawWeeklyIds : []);
     const q = requiredQuery.trim().toLowerCase();
     const entries = Object.entries(aiEligible)
-      .filter(([id, ex]) => !ex.legacySequence && ex.active !== false && !ex.deleted && !(dailyRequiredWarmup && lockedSet.has(id)))
+      .filter(([id, ex]) => ex.active !== false && !ex.deleted && !(dailyRequiredWarmup && lockedSet.has(id)))
       .filter(([id, ex]) => !q || [id, ex.name, ...(ex.aliases || []), ex.category || ''].join(' ').toLowerCase().includes(q));
     entries.sort(([idA, exA], [idB, exB]) => {
       const score = (id, ex) => (

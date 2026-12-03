@@ -12,7 +12,7 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近七天可確認的活動安排較少）、胸椎（近七天可確認的活動安排較少）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_C03",
           "dead_bug",
@@ -21,12 +21,12 @@
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -118,19 +118,19 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：髖旋轉（近兩天原有訓練安排，尚未確認完成）、內收肌（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "安排短呼吸收尾，可依感受省略；不以拉伸取代睡眠與合理球量。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_F02",
-          "bf_D09"
+          "bf_H04"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -152,12 +152,12 @@
             "phase": "skill"
           },
           {
-            "id": "bf_D09",
+            "id": "bf_H04",
             "sets": 1,
-            "value": "4",
-            "unit": "breaths",
-            "restSeconds": 45,
-            "perSide": false,
+            "value": "20",
+            "unit": "seconds",
+            "restSeconds": 0,
+            "perSide": true,
             "phase": "cooldown"
           }
         ]
@@ -172,7 +172,7 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_C03",
           "dead_bug",
@@ -181,12 +181,12 @@
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -278,16 +278,16 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13"
+          "bf_A02"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "recovery"
           }
         ]
@@ -302,16 +302,16 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13"
+          "bf_A02"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "recovery"
           }
         ]
@@ -351,7 +351,7 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近七天可確認的活動安排較少）、胸椎（近七天可確認的活動安排較少）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_C03",
           "dead_bug",
@@ -360,12 +360,12 @@
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -457,19 +457,19 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：髖旋轉（近兩天原有訓練安排，尚未確認完成）、內收肌（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "安排短呼吸收尾，可依感受省略；不以拉伸取代睡眠與合理球量。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_F02",
-          "bf_D09"
+          "bf_H04"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -491,12 +491,12 @@
             "phase": "skill"
           },
           {
-            "id": "bf_D09",
+            "id": "bf_H04",
             "sets": 1,
-            "value": "4",
-            "unit": "breaths",
-            "restSeconds": 45,
-            "perSide": false,
+            "value": "20",
+            "unit": "seconds",
+            "restSeconds": 0,
+            "perSide": true,
             "phase": "cooldown"
           }
         ]
@@ -511,7 +511,7 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13",
+          "bf_A02",
           "bf_F01",
           "bf_C03",
           "dead_bug",
@@ -520,12 +520,12 @@
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "warmup"
           },
           {
@@ -617,16 +617,16 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13"
+          "bf_A02"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "recovery"
           }
         ]
@@ -641,16 +641,16 @@
         "warmupNote": "依序完成 10 分鐘八段動態拉伸，不另加跑步或快走。長按暖身查看每段做法；已含左右側與換姿勢，不另外加一輪。接著做列出的步序與主項輕量準備組（有列出時）。 活動度重點：肩胸（近兩天原有訓練安排，尚未確認完成）、胸椎（近兩天原有訓練安排，尚未確認完成）。依列出的動態活動慢速進出，不另加組數或強拉；已安排不等於已完成或實測活動度。",
         "cooldownNote": "本次沒有額外收操動作，可省略；不要在時間之外補做。",
         "routine": [
-          "bf_A13"
+          "bf_A02"
         ],
         "prescriptions": [
           {
-            "id": "bf_A13",
+            "id": "bf_A02",
             "sets": 1,
-            "value": "10",
-            "unit": "minutes",
-            "restSeconds": 0,
-            "perSide": false,
+            "value": "8",
+            "unit": "reps",
+            "restSeconds": 30,
+            "perSide": true,
             "phase": "recovery"
           }
         ]

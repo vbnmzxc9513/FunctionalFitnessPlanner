@@ -2,17 +2,18 @@
   "schemaVersion": 1,
   "workouts": [
     {
-      "id": "hip-internal-rotation",
+      "id": "badminton-lower-base",
       "version": 1,
-      "name": "髖內旋活動與控制",
-      "nameEn": "Hip internal rotation and control",
-      "description": "有支撐的髖轉換與兩種主動內旋；在舒適範圍練控制，不用力壓膝。",
-      "descriptionEn": "Supported hip switches and two active internal-rotation positions; practise control without forcing the knees.",
+      "name": "羽球下肢煞車與內收",
+      "nameEn": "Badminton lower braking & adductor",
+      "description": "前後分腿蹲、側弓步急停與哥本哈根內收肌橋式；強化前場弓步煞車、橫移支撐與鼠蹊保護。",
+      "descriptionEn": "Split squats, lateral lunges and Copenhagen adductor bridges to build lunge braking, lateral support and groin resilience.",
       "bodyRegions": [
-        "hip"
+        "legs",
+        "adductors"
       ],
       "purposes": [
-        "mobility",
+        "strength",
         "control"
       ],
       "applicablePhases": [
@@ -20,104 +21,107 @@
       ],
       "scope": "segment",
       "tags": [
-        "hip",
-        "mobility",
-        "control"
+        "legs",
+        "adductors",
+        "strength"
       ],
-      "equipmentSummary": "徒手、穩固椅子",
-      "equipmentSummaryEn": "Bodyweight; stable chair",
+      "equipmentSummary": "徒手、地墊或低凳選配",
+      "equipmentSummaryEn": "Bodyweight; mat or low bench optional",
       "prescriptions": [
         {
-          "id": "bf_A15",
-          "sets": 1,
-          "value": "4",
+          "id": "bf_B01",
+          "sets": 2,
+          "value": "8",
           "unit": "reps",
-          "restSeconds": 0,
-          "perSide": false,
-          "phase": "accessory"
+          "restSeconds": 90,
+          "perSide": true,
+          "phase": "strength"
         },
         {
-          "id": "bf_B16",
-          "sets": 1,
-          "value": "5",
+          "id": "bf_B02",
+          "sets": 2,
+          "value": "8",
           "unit": "reps",
-          "restSeconds": 10,
+          "restSeconds": 90,
           "perSide": true,
-          "phase": "accessory"
+          "phase": "strength"
         },
         {
-          "id": "bf_B17",
-          "sets": 1,
-          "value": "5",
-          "unit": "reps",
-          "restSeconds": 10,
-          "perSide": true,
-          "phase": "accessory"
-        }
-      ]
-    },
-    {
-      "id": "foot-arch-control",
-      "version": 1,
-      "name": "足弓支撐與單腳控制",
-      "nameEn": "Foot tripod and single-leg control",
-      "description": "先坐姿練足底接觸與腳趾分離，再扶物練單腳平衡；腳趾保持放鬆。",
-      "descriptionEn": "Practise seated foot contact and toe separation, then supported single-leg balance with relaxed toes.",
-      "bodyRegions": [
-        "foot_ankle"
-      ],
-      "purposes": [
-        "control"
-      ],
-      "applicablePhases": [
-        "training"
-      ],
-      "scope": "segment",
-      "tags": [
-        "foot_ankle",
-        "control"
-      ],
-      "equipmentSummary": "徒手、穩固椅子或牆面",
-      "equipmentSummaryEn": "Bodyweight; stable chair or wall",
-      "prescriptions": [
-        {
-          "id": "bf_B13",
-          "sets": 1,
-          "value": "5",
-          "unit": "reps",
-          "restSeconds": 10,
-          "perSide": true,
-          "phase": "accessory"
-        },
-        {
-          "id": "bf_B14",
-          "sets": 1,
-          "value": "4",
-          "unit": "reps",
-          "restSeconds": 10,
-          "perSide": true,
-          "phase": "accessory"
-        },
-        {
-          "id": "bf_B15",
-          "sets": 1,
-          "value": "20",
+          "id": "bf_B20",
+          "sets": 2,
+          "value": "15",
           "unit": "seconds",
-          "restSeconds": 10,
+          "restSeconds": 45,
           "perSide": true,
           "phase": "accessory"
         }
       ]
     },
     {
-      "id": "scapular-upward-rotation",
+      "id": "badminton-footwork-start",
       "version": 1,
-      "name": "肩胛上旋與上舉控制",
-      "nameEn": "Scapular upward rotation and overhead control",
-      "description": "牆面前伸、前臂牆滑與徒手上舉；肩胛可自然上旋，不以夾背取代上舉控制。",
-      "descriptionEn": "Wall reaching, forearm slides and unloaded arm raises; allow natural upward rotation rather than pinning the shoulder blades back.",
+      "name": "羽球起動與三向步伐",
+      "nameEn": "Badminton split-step & footwork",
+      "description": "分腿墊步接第一步、前場弓步推回與側移急停回中；低疲勞高品質練步序與煞車回位。",
+      "descriptionEn": "Split-step first step, front-court lunge return and lateral brake recovery; low-fatigue quality footwork sequencing.",
       "bodyRegions": [
-        "scapula"
+        "legs"
+      ],
+      "purposes": [
+        "footwork",
+        "control"
+      ],
+      "applicablePhases": [
+        "training"
+      ],
+      "scope": "segment",
+      "tags": [
+        "legs",
+        "footwork",
+        "control"
+      ],
+      "equipmentSummary": "徒手、防滑地面（2–3 公尺空間）",
+      "equipmentSummaryEn": "Bodyweight; non-slip floor (2–3 m space)",
+      "prescriptions": [
+        {
+          "id": "bf_F01",
+          "sets": 1,
+          "value": "4",
+          "unit": "reps",
+          "restSeconds": 60,
+          "perSide": false,
+          "phase": "skill"
+        },
+        {
+          "id": "bf_F02",
+          "sets": 1,
+          "value": "4",
+          "unit": "reps",
+          "restSeconds": 60,
+          "perSide": true,
+          "phase": "skill"
+        },
+        {
+          "id": "bf_F03",
+          "sets": 1,
+          "value": "4",
+          "unit": "reps",
+          "restSeconds": 60,
+          "perSide": false,
+          "phase": "skill"
+        }
+      ]
+    },
+    {
+      "id": "badminton-core-back",
+      "version": 1,
+      "name": "羽球核心與上背穩定",
+      "nameEn": "Core & upper-back stability",
+      "description": "俯臥 YTWL 背部喚醒、死蟲式與側棒式；建立擊球與煞車時的肩胛與軀幹抗晃動穩定。",
+      "descriptionEn": "Prone YTWL upper-back activation, dead bugs and side planks for scapular and trunk stability during strokes and braking.",
+      "bodyRegions": [
+        "back",
+        "core"
       ],
       "purposes": [
         "control"
@@ -127,37 +131,38 @@
       ],
       "scope": "segment",
       "tags": [
-        "scapula",
+        "back",
+        "core",
         "control"
       ],
-      "equipmentSummary": "徒手、牆面",
-      "equipmentSummaryEn": "Bodyweight; wall",
+      "equipmentSummary": "徒手、地墊",
+      "equipmentSummaryEn": "Bodyweight; floor mat",
       "prescriptions": [
         {
-          "id": "bf_A07",
-          "sets": 1,
-          "value": "6",
+          "id": "bf_C22",
+          "sets": 2,
+          "value": "8",
           "unit": "reps",
-          "restSeconds": 0,
+          "restSeconds": 45,
           "perSide": false,
           "phase": "accessory"
         },
         {
-          "id": "bf_C12",
-          "sets": 1,
+          "id": "dead_bug",
+          "sets": 2,
           "value": "6",
           "unit": "reps",
-          "restSeconds": 0,
-          "perSide": false,
+          "restSeconds": 45,
+          "perSide": true,
           "phase": "accessory"
         },
         {
-          "id": "bf_C13",
-          "sets": 1,
-          "value": "6",
-          "unit": "reps",
-          "restSeconds": 0,
-          "perSide": false,
+          "id": "bf_D03",
+          "sets": 2,
+          "value": "15",
+          "unit": "seconds",
+          "restSeconds": 45,
+          "perSide": true,
           "phase": "accessory"
         }
       ]

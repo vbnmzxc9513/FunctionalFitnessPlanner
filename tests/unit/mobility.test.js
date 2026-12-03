@@ -17,22 +17,22 @@ const intent = patch => createMobilityContext({ date: today, today, exercises, c
 const plan = (patch = {}, profile = context, time = 30) => generatePeriodPlan(exercises, { context: profile, time }, { from: today, to: '2026-11-01' }, { today, ...patch });
 
 test('eight regions track mobility without counting lifting, scapular activation, rolling or forged codes', () => {
-  assert.deepEqual(mobilityAreas('bf_A13'), ['thoracic', 'shoulder', 'hip_front', 'hip_rotation', 'adductors', 'quads', 'hamstrings', 'ankle']);
+  assert.deepEqual(mobilityAreas('bf_A17'), ['thoracic', 'hip_front']);
   assert.deepEqual(mobilityAreas('bf_A15'), ['hip_rotation']);
-  assert.deepEqual(mobilityAreas('bf_A14'), ['quads']);
-  for (const id of ['bf_B10', 'bf_A07', 'bf_H09', 'bf_D09']) assert.deepEqual(mobilityAreas(id), []);
-  assert.deepEqual(mobilityAreas('fake', { fake: exercises.bf_A09 }), []);
-  const rows = scheduledMobility([{ date: today, routine: ['bf_A13', 'bf_A13', 'bf_A09'] }]);
+  assert.deepEqual(mobilityAreas('bf_H03'), ['hip_front', 'quads']);
+  for (const id of ['bf_B10', 'bf_A07', 'bf_H09', 'dead_bug']) assert.deepEqual(mobilityAreas(id), []);
+  assert.deepEqual(mobilityAreas('fake', { fake: exercises.bf_H07 }), []);
+  const rows = scheduledMobility([{ date: today, routine: ['bf_A17', 'bf_A15', 'bf_A19', 'bf_H07', 'bf_H06', 'bf_H03', 'bf_H07'] }]);
   assert.ok(rows.every(row => row.dates.length === 1));
 });
 
 test('dated actual records and completedAt establish coverage; old plans, zero-work and future logs do not', () => {
-  const past = { date: '2026-10-18', routine: ['bf_A13'] };
+  const past = { date: '2026-10-18', routine: ['bf_A17', 'bf_H07'] };
   const unknown = intent({ sessions: [past] });
   assert.ok(unknown.ranked.every(area => area.dates.length === 0));
-  const evidence = mobilityEvidence({ today, date: today, exercises, sessions: [past], logs: [log('bf_A09'), log('bf_A06', '2026-10-20'), log('bf_A02', '2026-10-18', { sets: [{ value: 0, otherSide: null }] })], progressByWeek: { '2026-W42': { completed: { day7_bf_A15: true, day7_bf_A14: true }, completedAt: { day7_bf_A15: '2026-10-18' } } } });
-  assert.deepEqual(evidence.rows.map(row => row.id).sort(), ['bf_A09', 'bf_A15']);
-  const actual = intent({ logs: [log('bf_A09')] });
+  const evidence = mobilityEvidence({ today, date: today, exercises, sessions: [past], logs: [log('bf_H07'), log('bf_A06', '2026-10-20'), log('bf_A02', '2026-10-18', { sets: [{ value: 0, otherSide: null }] })], progressByWeek: { '2026-W42': { completed: { day7_bf_A15: true, day7_bf_H03: true }, completedAt: { day7_bf_A15: '2026-10-18' } } } });
+  assert.deepEqual(evidence.rows.map(row => row.id).sort(), ['bf_A15', 'bf_H07']);
+  const actual = intent({ logs: [log('bf_H07')] });
   assert.deepEqual(actual.ranked.find(row => row.area === 'shoulder').dates, ['2026-10-18']);
 });
 
@@ -59,7 +59,7 @@ test('recent court reports override an assumed court day and keep unknowns disti
 });
 
 test('longer gaps outrank recently repeated regions even without strength work for the neglected area', () => {
-  const recent = ['2026-10-17', '2026-10-18'].flatMap(date => ['bf_A06', 'bf_A09', 'bf_A04', 'bf_A15', 'bf_A05', 'bf_A03', 'bf_A02'].map(id => log(id, date)));
+  const recent = ['2026-10-17', '2026-10-18'].flatMap(date => ['bf_A06', 'bf_H07', 'bf_A17', 'bf_A15', 'bf_H06', 'bf_A19', 'bf_A02'].map(id => log(id, date)));
   const result = intent({ logs: recent });
   assert.equal(result.ranked[0].area, 'quads');
   assert.ok(result.ranked[0].reasons.includes('maintenance'));
@@ -70,7 +70,7 @@ test('longer gaps outrank recently repeated regions even without strength work f
 });
 
 test('prospective coverage crosses ISO weeks, ignores future neighbors and preserves logged dates', () => {
-  const future = { date: '2026-10-25', routine: ['bf_A13'] };
+  const future = { date: '2026-10-25', routine: ['bf_H03'] };
   assert.ok(intent({ sessions: [future] }).ranked.every(area => area.dates.length === 0));
   const nextWeek = createMobilityContext({ date: '2026-10-26', today, sessions: [future], exercises, context: {} });
   assert.deepEqual(nextWeek.ranked.find(row => row.area === 'quads').dates, ['2026-10-25']);
@@ -86,9 +86,9 @@ test('clinical limits, worsening logs and unavailable drills cannot become aggre
   assert.ok(restricted.sessions.every(day => day.routine.length === 0));
   const tired = generateTemplatePlan(exercises, context, 30, 'zh', { currentDate: today, currentWeek: '2026-W43', logs: [log('bf_B11', '2026-10-18', { symptoms: 'worse' })] });
   assert.ok(tired.schedule.every(day => day.sessionType === 'rest' && day.routine.length === 0));
-  const disabled = Object.fromEntries(Object.entries(exercises).map(([id, e]) => [id, ['A14', 'A15', 'A09'].includes(e.catalogCode) ? { ...e, active: false } : e]));
+  const disabled = Object.fromEntries(Object.entries(exercises).map(([id, e]) => [id, ['H03', 'A15', 'H07'].includes(e.catalogCode) ? { ...e, active: false } : e]));
   const result = generateTemplatePlan(disabled, context, 30, 'en', { currentDate: today, currentWeek: '2026-W43' });
-  assert.ok(result.schedule.every(day => !day.routine.some(id => ['bf_A14', 'bf_A15', 'bf_A09'].includes(id))));
+  assert.ok(result.schedule.every(day => !day.routine.some(id => ['bf_H03', 'bf_A15', 'bf_H07'].includes(id))));
 });
 
 test('AI receives bounded mobility facts and rules without raw resistance descriptions', () => {

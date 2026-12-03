@@ -37,14 +37,14 @@ try{
   await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-daily-warmup"]');
   await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).sessions[0].routine.length===8,{},manualDraftStorageKey());
   const initialDose=(await snapshot())[0].prescriptions.find(d=>d.id==='bf_A15');
-  await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-hip-internal-rotation"]');
-  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).sessions[0].routine.length===10,{},manualDraftStorageKey());
+  await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-badminton-lower-base"]');
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).sessions[0].routine.length===11,{},manualDraftStorageKey());
   assert.ok(await page.$('[data-testid="quick-workout-picker"]'),'Picker stays open after both additions');
-  assert.deepEqual((await snapshot())[0].prescriptions.find(d=>d.id==='bf_A15'),initialDose,'Duplicate retains dose and phase');
+  assert.deepEqual((await snapshot())[0].prescriptions.find(d=>d.id==='bf_A15'),initialDose,'Existing warmup retains dose and phase');
   assert.equal((await snapshot())[1].routine.length,0,'Other date unchanged');
   await click('.combo-first-panel-footer [role=status] button');
   assert.equal((await snapshot())[0].routine.length,8,'Undo only latest combo');
-  await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-hip-internal-rotation"]');
+  await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-badminton-lower-base"]');
   await capture('03-added-feedback');await click('[data-testid="combo-panel-done"]');
   await new Promise(resolve=>setTimeout(resolve,3200));
   if(width===390&&lang==='zh'){
@@ -53,9 +53,9 @@ try{
   }
   await capture('04-populated-day');
   await click('.manual-more > summary');await click('[data-testid="manual-save-day"]');
-  await page.waitForSelector('[data-testid="save-workout-name"]',{visible:true});await page.type('[data-testid="save-workout-name"]',lang==='zh'?'我的髖控制':'My hip control');
+  await page.waitForSelector('[data-testid="save-workout-name"]',{visible:true});await page.type('[data-testid="save-workout-name"]',lang==='zh'?'我的下肢控制':'My lower control');
   await textClick(lang==='zh'?'清除':'Clear');
-  for(const id of ['bf_A10','bf_B16','bf_B17'])await click(`[data-testid="save-workout-exercise-${id}"]`);
+  for(const id of ['bf_A10','bf_B01','bf_B02'])await click(`[data-testid="save-workout-exercise-${id}"]`);
   await click('[data-testid="save-workout-confirm"]');
   await page.waitForFunction(()=>!document.querySelector('[data-testid="save-workout-confirm"]'));
   const favorite=await page.evaluate(()=>JSON.parse(localStorage.getItem('fitness-planner:saved-workouts:v1')).items[0]);
@@ -65,12 +65,12 @@ try{
   step=`${width}/${lang}: date isolation`;
   await click('[data-testid="manual-tab-2026-11-18"]');await click('[data-testid="manual-add-content"]');
   await click('[data-testid="quick-workout-picker"] [data-testid="combo-add-daily-warmup"]');await click('[data-testid="combo-panel-done"]');
-  await click('[data-testid="manual-tab-2026-11-16"]');assert.equal((await snapshot())[0].routine.length,10);assert.equal((await snapshot())[1].routine.length,8);
+  await click('[data-testid="manual-tab-2026-11-16"]');assert.equal((await snapshot())[0].routine.length,11);assert.equal((await snapshot())[1].routine.length,8);
   step=`${width}/${lang}: single exercise phase`;
   await click('[data-testid="manual-add-content"]');await textClick(lang==='zh'?'單一動作':'Single exercises');
-  await page.type('[data-testid="combo-search"]',lang==='zh'?'靠牆天使':'Wall angel');
-  await click('[data-testid="single-add-bf_A09"]');await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).sessions[0].routine.includes('bf_A09'),{},manualDraftStorageKey());
-  assert.equal((await snapshot())[0].prescriptions.find(d=>d.id==='bf_A09').phase,'warmup');await click('[data-testid="combo-panel-done"]');
+  await page.type('[data-testid="combo-search"]',lang==='zh'?'踝關節':'Ankle');
+  await click('[data-testid="single-add-bf_A02"]');await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).sessions[0].routine.includes('bf_A02'),{},manualDraftStorageKey());
+  assert.equal((await snapshot())[0].prescriptions.find(d=>d.id==='bf_A02').phase,'warmup');await click('[data-testid="combo-panel-done"]');
   await click('[data-testid="manual-review"]');await page.waitForSelector('[data-testid="assignment-apply"]',{visible:true});await capture('05-review');
   assert.equal(await page.evaluate(()=>localStorage.getItem('fitness_date_period_v1')),null,'Preview does not apply');
   await click('[data-testid="assignment-apply"]');await page.waitForFunction(()=>localStorage.getItem('fitness_date_period_v1'));

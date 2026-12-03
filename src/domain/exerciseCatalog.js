@@ -6,22 +6,13 @@ export const EQUIPMENT = ['dumbbell', 'band', 'cable', 'jump_rope', 'foam_roller
 const EN_TIPS = {
   A01: 'Start with easy steps; add controlled side steps and gradually increase pace.',
   A02: 'Keep the heel down and move the knee forward in line with the toes.',
-  A03: 'Send the hips back while keeping the trunk steady; stand using the hips.',
-  A04: 'Use a comfortable step and reach without arching the lower back.',
-  A05: 'Sit into one hip with a stable foot, then shift smoothly to the other side.',
   A06: 'Keep the knees together and rotate the chest gently without forcing the lower back.',
   A07: 'Keep elbows nearly straight and let the shoulder blades move; do not sag at the waist.',
   A08: 'Use light resistance and a small controlled rotation; progress swings gradually.',
-  A09: 'Slide the arms through a comfortable range without flaring ribs or forcing wrists onto the wall.',
   A10: 'Move slowly between gentle spinal flexion and extension; avoid forcing the neck or lower back.',
-  A11: 'Rotate the chest while keeping the pelvis steady; do not pull on the head.',
-  A12: 'Start directly with all eight gentle dynamic stretching parts, without running or walking. Mark the whole flow once, after finishing. Save longer static holds for cooldown.',
-  A13: 'Start directly with the eight-part, 10-minute full-body dynamic stretching flow, without running or walking. Use comfortable ranges without bouncing or pain; hold to see all steps. Mark once after finishing.',
-  A14: 'Hold stable support and slowly alternate bending the knee, bringing the heel toward the buttock. Do not pull the ankle, arch the back or hold at end range.',
-  A15: 'Sit with knees bent and switch gently from side to side with hand support if needed. Keep a comfortable range without pressing the knees; this is not wall-supported breathing.',
+  A15: 'Sit with knees bent and switch gently from side to side with hand support if needed. Keep a comfortable range without pressing the knees.',
   B01: 'Lower with a stable front foot and knee aligned with the toes; use bodyweight first.',
   B02: 'Sit into the stepping hip, brake under control, then push back to the start.',
-  B03: 'Secure the band under the feet, hinge at the hips and stand without arching the back.',
   B04: 'Face away from the low pulley; move through the hips while controlling the rope return.',
   B05: 'Use support, soften the standing knee and keep the pelvis facing the floor.',
   B06: 'Raise the hips without arching the lower back; breathe normally.',
@@ -50,15 +41,11 @@ const EN_TIPS = {
   D06: 'Move diagonally toward the opposite hip with controlled hip rotation, not a whipping arm.',
   D07: 'Lift toward opposite chest height without shrugging or arching the lower back.',
   D08: 'Walk slowly without leaning to either side; turn carefully and breathe.',
-  D09: 'Rest feet on the wall with hips and knees near 90 degrees; breathe gently without forcing pelvic tilt.',
   E01: 'Drop into a small squat and hold stable alignment; no jump is needed.',
   E02: 'Use a low jump, land quietly and hold for two seconds before resetting.',
   E03: 'Start with a short lateral bound and hold the landing before progressing.',
   E04: 'Use small quiet two-foot hops; regress to calf raises if ankles or knees are uncomfortable.',
   E05: 'Turn the hips and feet, use a low jump and regain balance before returning.',
-  E06: 'Keep the free knee at a comfortable height and use small lateral hops; stop if alignment deteriorates.',
-  E07: 'Start low, land on the same leg and hold steady; do not chase maximum height initially.',
-  E08: 'Use short forward-back hops in one plane before adding diagonal directions.',
   E09: 'Hop a short distance on one leg and hold the landing for two seconds.',
   E10: 'Master hop-and-stick first; keep repeated hops short and stop when control declines.',
   F01: 'Time the small landing near the opponent’s contact, then push into the first step.',
@@ -69,11 +56,7 @@ const EN_TIPS = {
   F06: 'Brake before the marker, turn under control, then accelerate again.',
   G01: 'Mirror controlled partner movements with enough space; swap roles.',
   G02: 'Use two possible directions, read the cue and move without guessing early.',
-  G03: 'Allow a bounce and catch within reach; do not dive or lunge recklessly.',
-  G04: 'Use gentle tosses on stable ground and keep the support knee softly bent.',
-  G05: 'Take a controlled step, catch within reach, then return to the start.',
   G06: 'Read a gentle underarm feed, move to the shuttle and reset after each return.',
-  G07: 'Pause near racket contact, predict the direction, then play and check the answer.',
   G08: 'Start with two feed zones and prioritize cue timing and feeding quality.',
   H01: 'Keep the rear heel down and knee nearly straight; use a mild stretch.',
   H02: 'Keep the rear heel down with a softly bent knee; move gently forward.',
@@ -101,14 +84,6 @@ export function catalogExercises(lang = 'zh') {
     ...(lang === 'en' ? Object.fromEntries(['purpose', 'equipment', 'dose', 'rest', 'easier', 'harder'].filter(key => exercise[`${key}En`]).map(key => [key, exercise[`${key}En`]])) : {}),
     aliases: [exercise.name, exercise.nameEn, ...(exercise.aliases || []), ...(exercise.catalogCode === 'B12' ? ['保佳利亞蹲'] : [])],
   }]));
-}
-
-// A timed sequence includes every part and both sides. It cannot be compressed
-// into a few reps by a generated/shared prescription while showing the full guide.
-export function validSequenceDose(id, dose) {
-  const minutes = catalog.find(exercise => exercise.id === id)?.sequenceMinutes;
-  return !minutes || dose.sets === 1 && dose.value === String(minutes) && dose.unit === 'minutes'
-    && dose.perSide === false && dose.restSeconds === 0 && !dose.preparation;
 }
 
 export function equipmentChoices(exercise, equipment = []) {

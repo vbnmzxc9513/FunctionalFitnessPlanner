@@ -49,15 +49,13 @@ test('custom or unknown exercises block the entire plan without silently droppin
   assert.throws(() => validatePlanPayload(value), /INVALID_PLAN_SHARE/);
 });
 
-test('each day retains all v1 preparation, power, jump and sequence safety constraints', () => {
+test('each day retains all v1 preparation, power and jump safety constraints', () => {
   const jump = createPlanPayload([{ routine: ['bf_E03'] }], { name: 'Jump' });
   jump.days[0].items[0].sets = 5; jump.days[0].items[0].value = '3'; jump.days[0].items[0].perSide = true;
   assert.throws(() => validatePlanPayload(jump), /INVALID_PLAN_SHARE/);
   const value = plan(); value.days[0].items.find(item => item.preparation).preparation.instruction = 'secret';
   assert.throws(() => validatePlanPayload(value), /INVALID_PLAN_SHARE/);
   assert.throws(() => createPlanPayload([{ routine: ['bf_E03', 'bf_I04'] }], { name: 'Jump and rope' }));
-  const sequence = createPlanPayload([{ routine: ['bf_A13'] }], { name: 'Sequence' });
-  sequence.days[0].items[0].value = '1'; assert.throws(() => validatePlanPayload(sequence), /INVALID_PLAN_SHARE/);
 });
 
 test('embedded plans round-trip, enforce the explicit 14000 bound, and do not replace legacy hashes', () => {

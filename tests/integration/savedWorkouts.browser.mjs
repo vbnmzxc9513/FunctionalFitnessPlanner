@@ -41,7 +41,7 @@ markUsed(){return new Promise(resolve=>window.calls.push({resolve}))}
 };window.repositories[uid||'device']=repository;return repository};
 const root=createRoot(document.getElementById('root'));
 const exercises=catalogExercises();const options={exercises,eligibleExercises:exercises,dailyTime:240};
-let day=createManualSession('2026-11-13');for(const id of ['daily-warmup','hip-internal-rotation'])day=applyQuickWorkout(previewQuickWorkout(day,getQuickWorkout(id),options)).session;
+let day=createManualSession('2026-11-13');for(const id of ['daily-warmup','badminton-lower-base'])day=applyQuickWorkout(previewQuickWorkout(day,getQuickWorkout(id),options)).session;
 day=applyQuickWorkout(previewQuickWorkout(day,{prescriptions:[{id:'bf_H01',phase:'cooldown',sets:1,value:'20',unit:'seconds',restSeconds:0,perSide:true}]},options)).session;
 window.contractDay=day;window.contractExercises=exercises;
 function Hook({uid}){window.contractStore=useSavedWorkouts(uid);return React.createElement('p',null,window.contractStore.items.map(item=>item.name).join(','))}
@@ -163,10 +163,10 @@ try {
   await page.evaluate(() => window.renderContractDialog('first'));
   await page.waitForSelector('[data-testid="save-workout-name"]');
   await click('清除');
-  for (const id of ['bf_A15', 'bf_B16', 'bf_H01']) await page.click(`[data-testid="save-workout-exercise-${id}"]`);
+  for (const id of ['bf_A15', 'bf_B01', 'bf_H01']) await page.click(`[data-testid="save-workout-exercise-${id}"]`);
   await fill('[data-testid="save-workout-name"]', 'Three selected movements');
   await page.click('[data-testid="save-workout-confirm"]');
-  assert.deepEqual(await page.evaluate(() => ({ pinned: window.dialogInput.pinned, scope: window.dialogInput.scope, ids: window.dialogInput.day.routine })), { pinned: true, scope: 'selection', ids: ['bf_A15', 'bf_B16', 'bf_H01'] });
+  assert.deepEqual(await page.evaluate(() => ({ pinned: window.dialogInput.pinned, scope: window.dialogInput.scope, ids: window.dialogInput.day.routine })), { pinned: true, scope: 'selection', ids: ['bf_A15', 'bf_B01', 'bf_H01'] });
   await page.evaluate(() => { window.oldDialogResolve = window.resolveDialog; window.renderContractDialog('second'); });
   await page.waitForFunction(() => document.querySelector('[data-testid="save-workout-name"]').value === '');
   await page.evaluate(async () => { window.oldDialogResolve({ id: 'old-modal' }); await new Promise(resolve => setTimeout(resolve, 0)); });

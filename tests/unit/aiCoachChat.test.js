@@ -29,9 +29,9 @@ test('buildCoachChatSystemContext embeds factual snapshot, recentLogs, cues, eli
     day: 1,
     theme: '羽球下肢分腿與核心穩定',
     sessionType: 'training',
-    routine: ['bf_A04', 'bf_B01', 'bf_D01'],
+    routine: ['bf_A16', 'bf_B01', 'bf_D01'],
     prescriptions: [
-      { id: 'bf_A04', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' },
+      { id: 'bf_A16', sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: false, phase: 'warmup' },
       { id: 'bf_B01', sets: 3, value: '8', unit: 'reps', restSeconds: 60, perSide: true, phase: 'strength' },
       { id: 'bf_D01', sets: 2, value: '8', unit: 'reps', restSeconds: 45, perSide: true, phase: 'accessory' },
     ],
@@ -252,7 +252,7 @@ test('parseCoachActionSuggestions strips all markers, validates swaps strictly, 
   const reply = [
     '今天膝蓋微痠，可以微調下肢與核心負荷。',
     '',
-    '[[SWAP:bf_A04->bf_B06|不可替換鎖定暖身]]',
+    '[[SWAP:bf_A16->bf_B06|不可替換鎖定暖身]]',
     '[[SWAP:bf_B01->bf_B06|減少前膝壓力改練臀橋]]',
     '[[SWAP:bf_B01->bf_D03|重複舊動作應被忽略]]',
     '[[SWAP:bf_C03->bf_disabled|停用動作應被拒絕]]',
@@ -489,7 +489,7 @@ test('buildRefinementMessage summarizes draft without duplicating locked warmup 
   assert.match(msg, /週三腿部改輕一點，多加肩胛穩定/);
   assert.match(msg, /右肩近期偶爾緊繃，避免過頭大重量/);
   assert.match(msg, /bf_B01/);
-  assert.doesNotMatch(msg, /bf_A04/);
+  assert.doesNotMatch(msg, /bf_A16/);
 
   const longOriginal = buildRefinementMessage(sessions, '調整負荷', 'en', 'Original injury note '.repeat(40));
   assert.ok(longOriginal.length <= MAX_REFINEMENT_MESSAGE_CHARS);

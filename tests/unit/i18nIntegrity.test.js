@@ -152,7 +152,7 @@ test('loadExerciseGuides caches the dynamic module promise and resolves guide he
   assert.ok(mod.EXERCISE_GUIDES && mod.GUIDE_TEXT);
   assert.equal(mod.GUIDE_TEXT.zh.title, '動作說明');
   assert.equal(mod.GUIDE_TEXT.en.title, 'Movement guide');
-  assert.equal(mod.getExerciseGuide('bf_A12', {}, 'en').guide.steps.length, 8);
+  assert.equal(mod.getExerciseGuide('bf_B01', {}, 'en').guide.steps.length, 2);
 
   const resolvedAgain = await loadExerciseGuides();
   assert.strictEqual(resolvedAgain, mod, 'resolved module must remain cached');

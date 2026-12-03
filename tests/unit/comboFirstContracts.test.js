@@ -17,12 +17,12 @@ const cooldown = { name: 'Calf cooldown', prescriptions: [{ id: 'bf_H01', phase:
 
 // Basic eight-item recipes, duplicate choices, consent and snapshot validation
 // already have unit coverage. These cases exercise combinations across those APIs.
-test('UX-04: editing a warmup dose before composing ten movements survives review and undo of the second combo', () => {
+test('UX-04: editing a warmup dose before composing eleven movements survives review and undo of the second combo', () => {
   const first = updateManualPrescription(warmup(), 'bf_A15', { sets: 2, value: '6', restSeconds: 15, perSide: true }, { exercises });
   const originalDose = structuredClone(first.prescriptions.find(dose => dose.id === 'bf_A15'));
-  const operation = applyQuickWorkout(previewQuickWorkout(first, getQuickWorkout('hip-internal-rotation'), options));
+  const operation = applyQuickWorkout(previewQuickWorkout(first, getQuickWorkout('badminton-core-back'), options));
   const [reviewed] = prepareManualPreview([operation.session], { ...options, today: date });
-  assert.equal(reviewed.routine.length, 10);
+  assert.equal(reviewed.routine.length, 11);
   assert.ok(DAILY_WARMUP_IDS.every(id => reviewed.routine.includes(id)));
   assert.equal(reviewed.prescriptions.filter(dose => dose.phase === 'warmup').length, 8);
   assert.deepEqual(reviewed.prescriptions.find(dose => dose.id === 'bf_A15'), originalDose);
@@ -38,17 +38,17 @@ test('UX-04/07: a partially duplicate combo uses actual new items at the capacit
   const before = structuredClone(source);
   const incoming = { name: 'Overlap and two new movements', prescriptions: [
     { ...source.prescriptions[0], sets: 2 },
-    ...getQuickWorkout('hip-internal-rotation').prescriptions.filter(dose => dose.id !== 'bf_A15'),
+    ...getQuickWorkout('badminton-core-back').prescriptions.slice(0, 2),
   ] };
   const blocked = previewQuickWorkout(source, incoming, options);
   assert.equal(blocked.next.routine.length, 25);
   assert.equal(blocked.keptCount, 1);
-  assert.deepEqual(blocked.addedIds, ['bf_B16', 'bf_B17']);
+  assert.deepEqual(blocked.addedIds, ['bf_C22', 'dead_bug']);
   assert.ok(blocked.conflicts.some(issue => issue.type === 'capacity' && issue.count === 25));
   assert.throws(() => applyQuickWorkout(blocked), /QUICK_WORKOUT_CONFLICT/);
   assert.deepEqual(source, before);
 
-  const partial = previewQuickWorkout(source, incoming, { ...options, excludedIds: ['bf_B17'] });
+  const partial = previewQuickWorkout(source, incoming, { ...options, excludedIds: ['dead_bug'] });
   assert.equal(partial.next.routine.length, 24);
   assert.throws(() => applyQuickWorkout(partial), /QUICK_PARTIAL_CONFIRMATION/);
   const accepted = applyQuickWorkout(partial, { confirmPartial: true });
@@ -59,44 +59,44 @@ test('UX-04/07: a partially duplicate combo uses actual new items at the capacit
 
 test('UX-07: time failure includes retained edited doses and leaves both the day and recipe unchanged', () => {
   const source = updateManualPrescription(warmup(), 'bf_A15', { sets: 3, value: '12', restSeconds: 30, perSide: true }, { exercises });
-  const incoming = getQuickWorkout('hip-internal-rotation');
+  const incoming = getQuickWorkout('badminton-core-back');
   const before = structuredClone({ source, incoming });
   const full = previewQuickWorkout(source, incoming, options);
   const blocked = previewQuickWorkout(source, incoming, { ...options, dailyTime: full.minutes - 1 });
   assert.ok(blocked.conflicts.some(issue => issue.type === 'time' && issue.excess === 1));
-  assert.equal(blocked.next.routine.length, 10, 'the over-time candidate remains inspectable in full');
+  assert.equal(blocked.next.routine.length, 11, 'the over-time candidate remains inspectable in full');
   assert.deepEqual(blocked.next.prescriptions.find(dose => dose.id === 'bf_A15'), source.prescriptions.find(dose => dose.id === 'bf_A15'));
   assert.throws(() => applyQuickWorkout(blocked), /QUICK_WORKOUT_CONFLICT/);
   assert.deepEqual({ source, incoming }, before);
 });
 
 test('UX-04/07: partial training replacement requires both consents and preserves other phases exactly', () => {
-  const source = add(add(warmup(), getQuickWorkout('hip-internal-rotation')), cooldown);
+  const source = add(add(warmup(), getQuickWorkout('badminton-core-back')), cooldown);
   const before = structuredClone(source);
   // A stale eligibility map must not permit an exercise disabled in the catalog.
-  const changedCatalog = { ...exercises, bf_B14: { ...exercises.bf_B14, active: false } };
-  const incoming = getQuickWorkout('foot-arch-control');
+  const changedCatalog = { ...exercises, bf_F02: { ...exercises.bf_F02, active: false } };
+  const incoming = getQuickWorkout('badminton-footwork-start');
   const replacementOptions = { ...options, exercises: changedCatalog, mode: 'replace', replaceScope: 'training' };
   const blocked = previewQuickWorkout(source, incoming, replacementOptions);
-  assert.ok(blocked.conflicts.some(issue => issue.id === 'bf_B14' && issue.reasons.some(reason => reason.code === 'disabled')));
+  assert.ok(blocked.conflicts.some(issue => issue.id === 'bf_F02' && issue.reasons.some(reason => reason.code === 'disabled')));
   assert.throws(() => applyQuickWorkout(blocked, { confirmReplacement: true }), /QUICK_WORKOUT_CONFLICT/);
 
-  const partial = previewQuickWorkout(source, incoming, { ...replacementOptions, excludedIds: ['bf_B14'] });
-  assert.deepEqual(partial.removed.map(dose => dose.id), ['bf_B16', 'bf_B17']);
+  const partial = previewQuickWorkout(source, incoming, { ...replacementOptions, excludedIds: ['bf_F02'] });
+  assert.deepEqual(partial.removed.map(dose => dose.id), ['bf_C22', 'dead_bug', 'bf_D03']);
   assert.throws(() => applyQuickWorkout(partial, { confirmPartial: true }), /QUICK_REPLACEMENT_CONFIRMATION/);
   assert.throws(() => applyQuickWorkout(partial, { confirmReplacement: true }), /QUICK_PARTIAL_CONFIRMATION/);
   const accepted = applyQuickWorkout(partial, { confirmReplacement: true, confirmPartial: true });
   assert.deepEqual(accepted.session.prescriptions.filter(dose => ['warmup', 'cooldown'].includes(dose.phase)), source.prescriptions.filter(dose => ['warmup', 'cooldown'].includes(dose.phase)));
-  assert.deepEqual(accepted.session.prescriptions.filter(dose => dose.phase === 'accessory').map(dose => dose.id), ['bf_B13', 'bf_B15']);
+  assert.deepEqual(accepted.session.prescriptions.filter(dose => dose.phase === 'skill').map(dose => dose.id), ['bf_F01', 'bf_F03']);
   assert.deepEqual(source, before);
 });
 
 test('UX-05: a three-item cross-phase favorite round-trips independently and reuses without resetting a destination dose', () => {
-  const source = add(add(warmup(), getQuickWorkout('hip-internal-rotation')), cooldown);
-  const selected = new Set(['bf_A15', 'bf_B16', 'bf_H01']);
+  const source = add(add(warmup(), getQuickWorkout('badminton-core-back')), cooldown);
+  const selected = new Set(['bf_A15', 'bf_C22', 'bf_H01']);
   const subset = { ...source, routine: source.routine.filter(id => selected.has(id)), prescriptions: source.prescriptions.filter(dose => selected.has(dose.id)) };
   const snapshot = readWorkoutPayload(workoutPayload(createWorkoutSnapshot(subset, exercises)));
-  assert.deepEqual(snapshot.routine, ['bf_A15', 'bf_B16', 'bf_H01']);
+  assert.deepEqual(snapshot.routine, ['bf_A15', 'bf_C22', 'bf_H01']);
   assert.deepEqual(snapshot.prescriptions, subset.prescriptions);
   assert.deepEqual(snapshot.prescriptions.map(dose => dose.phase), ['warmup', 'accessory', 'cooldown']);
 
@@ -106,8 +106,8 @@ test('UX-05: a three-item cross-phase favorite round-trips independently and reu
   assert.equal(operation.addedCount, 2);
   assert.equal(operation.keptCount, 1);
   assert.deepEqual(operation.session.prescriptions.find(dose => dose.id === 'bf_A15'), targetDose);
-  assert.deepEqual(operation.session.prescriptions.filter(dose => ['bf_B16', 'bf_H01'].includes(dose.id)), snapshot.prescriptions.filter(dose => dose.id !== 'bf_A15'));
-  operation.session.prescriptions.find(dose => dose.id === 'bf_B16').value = '99';
-  assert.equal(snapshot.prescriptions.find(dose => dose.id === 'bf_B16').value, '5', 'using a favorite cannot mutate its saved snapshot');
-  assert.equal(source.routine.length, 11, 'saving only a subset does not remove source content');
+  assert.deepEqual(operation.session.prescriptions.filter(dose => ['bf_C22', 'bf_H01'].includes(dose.id)), snapshot.prescriptions.filter(dose => dose.id !== 'bf_A15'));
+  operation.session.prescriptions.find(dose => dose.id === 'bf_C22').value = '99';
+  assert.equal(snapshot.prescriptions.find(dose => dose.id === 'bf_C22').value, '8', 'using a favorite cannot mutate its saved snapshot');
+  assert.equal(source.routine.length, 12, 'saving only a subset does not remove source content');
 });

@@ -118,10 +118,9 @@ test('familiarity confirms stretching only, not new taper strength or treatment 
   assert.equal(formal(taper).length, 0);
   const restricted = generatePeriodPlan(exercises, { ...input, context: { ...input.context, healthNotes: 'shoulder shockwave' } }, range, { today: range.from });
   assert.ok(restricted.sessions.every(day => !day.routine.length));
-  const onlyLegacyHistory = generatePeriodPlan(exercises, { time: 35, context: { ...context, competitionDate: '2026-11-16' } }, range,
-    { today: range.from, previousSessions: [{ date: '2026-10-19', routine: ['bf_A12'], prescriptions: [{ id: 'bf_A12', ...exercises.bf_A12.prescription, phase: 'recovery' }], sessionType: 'recovery' }] });
-  assert.ok(onlyLegacyHistory.sessions.every(day => !isDailyWarmupComplete(day)), 'legacy flow history does not authorize eight unfamiliar independent movements');
-  assert.ok(onlyLegacyHistory.sessions.every(day => !day.routine.includes('bf_A12')), 'legacy sequence is readable but no longer recommended');
+  const partialHistory = generatePeriodPlan(exercises, { time: 35, context: { ...context, competitionDate: '2026-11-16' } }, range,
+    { today: range.from, previousSessions: [{ date: '2026-10-19', routine: ['bf_A16'], prescriptions: [{ id: 'bf_A16', ...exercises.bf_A16.prescription, phase: 'recovery' }], sessionType: 'recovery' }] });
+  assert.ok(partialHistory.sessions.every(day => !isDailyWarmupComplete(day)), 'partial history does not authorize eight unfamiliar independent movements');
   const restored = periodProfile({ ...input, context: { ...input.context, recoveryState: 'reduce', sorenessImpact: 'mild' } });
   assert.equal(restored.context.recoveryState, 'reduce');
   assert.equal(restored.context.warmupFamiliar, true);

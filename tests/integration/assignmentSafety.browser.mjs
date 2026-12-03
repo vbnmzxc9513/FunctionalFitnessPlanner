@@ -16,7 +16,7 @@ import{previewQuickWorkout,applyQuickWorkout}from'/src/domain/quickWorkoutDraft.
 const root=createRoot(document.querySelector('#root')),exercises=catalogExercises();
 const options={exercises,eligibleExercises:exercises,dailyTime:240};
 const warmup=applyQuickWorkout(previewQuickWorkout(createManualSession('2026-11-16'),getQuickWorkout('daily-warmup'),options)).session;
-const band=addManualExercises(warmup,['bf_B03'],{...options,phase:'strength'});
+const band=addManualExercises(warmup,['bf_C05'],{...options,phase:'accessory'});
 window.renderApp=()=>root.render(React.createElement(App));
 window.renderAssignment=(profile,key,kind='band')=>{window.assignmentProfile=profile;window.assignmentApplied=null;window.editRequested=null;
 const day=kind==='rest'?{...createManualSession('2026-11-16'),explicitRest:true}:kind==='invalid-empty'?{...createManualSession('2026-11-16'),sessionType:'training'}:band;
@@ -48,14 +48,14 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__assignment-safety.html`);
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(button=>button.innerText.trim()==='課表'));
   await textClick('課表');await click('[data-testid="period-day-2026-11-16"]');
-  await textClick('組合');await click('[data-testid="combo-add-daily-warmup"]');await click('[data-testid="combo-add-hip-internal-rotation"]');
+  await textClick('組合');await click('[data-testid="combo-add-daily-warmup"]');await click('[data-testid="combo-add-badminton-lower-base"]');
   await click('[data-testid="combo-panel-done"]');await click('[data-exercise-id="bf_A15"] button');
   await fill('dialog[open] input[type="number"]','2');
   await fill('dialog[open] input[inputmode="decimal"]','6');
   await click('dialog[open] form button[type="submit"]');
   await click('[data-testid="manual-review"]');await page.waitForSelector('[data-testid="assignment-apply"]');
   await click('.assignment-top button');await page.waitForSelector('[data-testid="manual-add-content"]');
-  assert.equal(await page.$$eval('.manual-exercise-row',rows=>rows.length),10,'date-entry initialSessions survives review/back with all new exercises');
+  assert.equal(await page.$$eval('.manual-exercise-row',rows=>rows.length),11,'date-entry initialSessions survives review/back with all new exercises');
   assert.match(await page.$eval('[data-exercise-id="bf_A15"]',row=>row.innerText),/2組 × 6/,'new dose survives returning from review');
   await click('[data-testid="manual-review"]');await page.waitForSelector('[data-testid="assignment-apply"]');
   assert.equal(await page.$('.assignment-change-dates'),null,'editing a chosen day does not ask for dates again');
@@ -66,7 +66,7 @@ try {
   const render = async (time,equipment,key,kind='band',extra={}) => { await page.evaluate(({time,equipment,key,kind,extra})=>window.renderAssignment({time,context:{...window.defaultContext,equipment,...extra}},key,kind),{time,equipment,key,kind,extra}); await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))); };
   const blocked = async pattern => {await page.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector('.assignment-error')?.innerText||''),{},pattern.source);await page.waitForSelector('.assignment-error button');assert.match(await page.$eval('.assignment-error',node=>node.innerText),pattern);assert.equal(await page.$('[data-testid="assignment-apply"]'),null);assert.equal(await page.evaluate(()=>window.assignmentApplied),null);};
   await render('5',['band'],'time');await blocked(/時間上限/);
-  await click('.assignment-error button');assert.ok(await page.evaluate(()=>window.editRequested?.[0].routine.includes('bf_B03')),'profile conflict offers the intact copy for repair');
+  await click('.assignment-error button');assert.ok(await page.evaluate(()=>window.editRequested?.[0].routine.includes('bf_C05')),'profile conflict offers the intact copy for repair');
   await render('40',[],'equipment');await blocked(/不符合目前器材/);
   await render('40',['band'],'health','band',{healthStatus:'restricted'});await blocked(/不符合目前器材/);
   await render('40',['band'],'late-time');await page.waitForSelector('[data-testid="assignment-apply"]');
@@ -77,5 +77,5 @@ try {
   await render('5',[],'rest','rest');await page.waitForSelector('[data-testid="assignment-apply"]');await click('[data-testid="assignment-apply"]');
   await page.waitForFunction(()=>window.assignmentApplied?.sessionsByDate['2026-11-16']?.sessionType==='rest');
   assert.deepEqual(errors,[]);
-  console.log('Assignment safety passed: real App date-entry review/back preserves ten movements and changed dose on its fixed date; profile time/equipment/health blocks inspect and final apply; repair retains content; explicit source rest saves and invalid empty training stays blocked.');
+  console.log('Assignment safety passed: real App date-entry review/back preserves eleven movements and changed dose on its fixed date; profile time/equipment/health blocks inspect and final apply; repair retains content; explicit source rest saves and invalid empty training stays blocked.');
 } finally {await browser?.close();await server.close();await rm(cacheDir,{recursive:true,force:true});}

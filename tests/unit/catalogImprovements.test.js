@@ -9,7 +9,7 @@ import { addManualExercises, createManualSession } from '../../src/domain/manual
 import { createPlanPayload, rebuildPlanDays, validatePlanPayload } from '../../src/domain/sharedPlans.js';
 
 const NEW_IDS = [
-  'bf_C22', 'bf_C23', 'bf_C24', 'bf_C25', 'bf_C26', 'bf_C27',
+  'bf_C22', 'bf_C24', 'bf_C25', 'bf_C27',
   'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23',
   'bf_D10', 'bf_D11', 'bf_H13',
 ];
@@ -17,7 +17,7 @@ const NEW_IDS = [
 const catalogZh = catalogExercises('zh');
 const catalogEn = catalogExercises('en');
 
-test('all 13 curated exercises exist in both languages with complete schema and bilingual guides', () => {
+test('all 11 kept curated exercises exist in both languages with complete schema and bilingual guides', () => {
   for (const id of NEW_IDS) {
     const zh = catalogZh[id];
     const en = catalogEn[id];
@@ -49,9 +49,9 @@ test('body-part taxonomy cleans arms pollution and classifies every built-in mov
     .filter(([id, ex]) => matchesBodyPart(id, ex, 'arms'))
     .map(([id]) => id)
     .sort();
-  assert.deepEqual(armIds, ['bf_C19', 'bf_C20', 'bf_C21']);
+  assert.deepEqual(armIds, ['bf_C19', 'bf_C20']);
 
-  for (const polluted of ['bf_G03', 'bf_G04', 'bf_G05', 'bf_G06', 'bf_C02', 'bf_C03', 'bf_C11', 'bf_C14', 'bf_C17', 'bf_E11']) {
+  for (const polluted of ['bf_G06', 'bf_C02', 'bf_C03', 'bf_C11', 'bf_C14', 'bf_C17', 'bf_E11']) {
     assert.equal(matchesBodyPart(polluted, catalogZh[polluted], 'arms'), false, `${polluted} must not pollute arms`);
   }
 
@@ -62,25 +62,20 @@ test('body-part taxonomy cleans arms pollution and classifies every built-in mov
     assert.equal(parts.includes('unclassified'), false, `${id} must not be unclassified`);
   }
 
-  // Every non-unclassified body part has at least one built-in exercise.
+  // Every active built-in body part has at least one built-in exercise.
   for (const [key] of BODY_PARTS) {
-    if (key === 'unclassified') continue;
+    if (['unclassified', 'foot'].includes(key)) continue;
     const count = Object.entries(catalogZh).filter(([id, ex]) => matchesBodyPart(id, ex, key)).length;
     assert.ok(count > 0, `Body part ${key} should have at least one built-in exercise`);
   }
 
-  assert.equal(matchesBodyPart('bf_G07', catalogZh.bf_G07, 'full'), true);
-  assert.equal(matchesBodyPart('bf_G03', catalogZh.bf_G03, 'full'), true);
   assert.equal(matchesBodyPart('bf_H13', catalogZh.bf_H13, 'neck'), true);
   assert.equal(matchesBodyPart('bf_H13', catalogZh.bf_H13, 'shoulder'), true);
   assert.equal(matchesBodyPart('bf_C22', catalogZh.bf_C22, 'back'), true);
   assert.equal(matchesBodyPart('bf_C22', catalogZh.bf_C22, 'shoulder'), true);
-  assert.equal(matchesBodyPart('bf_C23', catalogZh.bf_C23, 'back'), true);
   assert.equal(matchesBodyPart('bf_C24', catalogZh.bf_C24, 'back'), true);
   assert.equal(matchesBodyPart('bf_C25', catalogZh.bf_C25, 'back'), true);
   assert.equal(matchesBodyPart('bf_C25', catalogZh.bf_C25, 'forearm'), true);
-  assert.equal(matchesBodyPart('bf_C26', catalogZh.bf_C26, 'chest'), true);
-  assert.equal(matchesBodyPart('bf_C26', catalogZh.bf_C26, 'shoulder'), true);
   assert.equal(matchesBodyPart('bf_C27', catalogZh.bf_C27, 'forearm'), true);
   assert.equal(matchesBodyPart('bf_B20', catalogZh.bf_B20, 'adductors'), true);
   assert.equal(matchesBodyPart('bf_B20', catalogZh.bf_B20, 'hip'), true);
@@ -103,7 +98,7 @@ test('library suggested uses and equipment filtering work accurately for new and
   assert.deepEqual(LIBRARY_EQUIPMENT_FILTERS, ['all', 'bodyweight', 'band', 'dumbbell', 'cable', 'pullup_bar']);
 
   // Bodyweight filter
-  for (const id of ['bf_C22', 'bf_C23', 'bf_C26', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
+  for (const id of ['bf_C22', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
     assert.equal(matchesEquipmentFilter(catalogZh[id], 'bodyweight'), true, `${id} should match bodyweight`);
   }
   assert.equal(matchesEquipmentFilter(catalogZh.bf_C25, 'bodyweight'), false);
@@ -132,7 +127,7 @@ test('library suggested uses and equipment filtering work accurately for new and
 test('eligibility and weekly block reasons properly distinguish home bodyweight vs advanced/equipment moves', () => {
   const homeBeginner = { healthStatus: 'unrestricted', experience: 'beginner', equipment: [], badmintonDays: [] };
   const homeAvailable = eligibleExercises(catalogZh, homeBeginner);
-  for (const id of ['bf_C22', 'bf_C23', 'bf_C26', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
+  for (const id of ['bf_C22', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
     assert.ok(homeAvailable[id], `${id} should be eligible at home for a beginner`);
     assert.equal(weeklyChoiceBlockReason(id, catalogZh, homeBeginner, homeAvailable), null, `${id} should not be blocked`);
   }
@@ -154,18 +149,17 @@ test('eligibility and weekly block reasons properly distinguish home bodyweight 
   // Restricted shoulder status allows non-shoulder-loaded bodyweight exercises, blocks shoulderLoaded ones
   const restricted = { healthStatus: 'restricted', experience: 'intermediate', equipment: ['pullup_bar', 'band', 'dumbbell'], badmintonDays: [] };
   const restrictedAvailable = eligibleExercises(catalogZh, restricted);
-  for (const id of ['bf_C22', 'bf_C23', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
+  for (const id of ['bf_C22', 'bf_B20', 'bf_B21', 'bf_B22', 'bf_B23', 'bf_H13']) {
     assert.ok(restrictedAvailable[id], `${id} should remain available when shoulder-restricted`);
   }
   assert.equal(restrictedAvailable.bf_C25, undefined);
-  assert.equal(restrictedAvailable.bf_C26, undefined);
 });
 
-test('all 13 new exercises survive manual add and plan share/import round-trip', () => {
+test('all 11 kept curated exercises survive manual add and plan share/import round-trip', () => {
   const fullGym = { healthStatus: 'unrestricted', experience: 'advanced', equipment: ['pullup_bar', 'band', 'dumbbell', 'cable', 'platform', 'racket'], badmintonDays: [] };
   const available = eligibleExercises(catalogZh, fullGym);
   let day = createManualSession('2026-11-24');
-  day = addManualExercises(day, NEW_IDS.slice(0, 10), { exercises: catalogZh, eligibleExercises: available, phase: 'strength' });
+  day = addManualExercises(day, NEW_IDS.slice(0, 8), { exercises: catalogZh, eligibleExercises: available, phase: 'strength' });
   day = addManualExercises(day, ['bf_D10', 'bf_D11'], { exercises: catalogZh, eligibleExercises: available, phase: 'accessory' });
   day = addManualExercises(day, ['bf_H13'], { exercises: catalogZh, eligibleExercises: available, phase: 'cooldown' });
 

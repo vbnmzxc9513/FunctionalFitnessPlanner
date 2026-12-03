@@ -3,7 +3,6 @@ import { getWeekString, isCalendarDate } from './dates.js';
 import { exercisePhase, moveWithinPhase, SESSION_PHASES } from './phases.js';
 import { validateGeneratedDay } from './planning.js';
 import { prescription } from './training.js';
-import { validSequenceDose } from './exerciseCatalog.js';
 import { matchesTrainingTarget } from './trainingTargets.js';
 
 export const MANUAL_MAX_EXERCISES = MAX_DAY_EXERCISES;
@@ -53,16 +52,16 @@ export function defaultManualPhaseType(phase) {
 export function manualExerciseType(id, exercise = {}) {
   if (['power', 'footwork', 'reaction'].includes(exercise.category) || exercise.type === 'power') return 'skill';
   if (exercise.category === 'recovery' || /^H\d/.test(exercise.catalogCode || '')) return 'static';
-  if (exercise.category === 'warmup' || exercise.type === 'mobility' || exercise.sequenceMinutes) return 'dynamic';
+  if (exercise.category === 'warmup' || exercise.type === 'mobility') return 'dynamic';
   if (['lower', 'upper', 'core'].includes(exercise.category) || ['lower', 'upper_pull', 'upper_push', 'core'].includes(exercise.type)) return 'strength';
   return 'other';
 }
 
 const MOBILITY_CODES = {
-  thoracic: ['A06', 'A10', 'A11', 'A12', 'A13', 'H12'],
-  hip: ['A03', 'A04', 'A05', 'A12', 'A13', 'A15', 'A16', 'A17', 'B16', 'B17', 'H03', 'H04', 'H05', 'H06', 'H11'],
-  ankle: ['A02', 'A19', 'B13', 'B14', 'B15', 'H01', 'H02'],
-  leg_stretch: ['A02', 'A03', 'A04', 'A05', 'A12', 'A13', 'A14', 'A15', 'H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H09', 'H10', 'H11'],
+  thoracic: ['A06', 'A10', 'A17', 'H12'],
+  hip: ['A15', 'A16', 'A17', 'H03', 'H04', 'H05', 'H06', 'H11'],
+  ankle: ['A02', 'A19', 'H01', 'H02'],
+  leg_stretch: ['A02', 'A15', 'A19', 'H01', 'H02', 'H03', 'H04', 'H05', 'H06', 'H09', 'H10', 'H11'],
 };
 const REGION_TERMS = {
   legs: '腿 下肢 leg lower body quadriceps hamstrings calves', chest: '胸 胸肌 chest pectoral', back: '背 背肌 back pull',
@@ -74,7 +73,7 @@ export function manualExerciseRegions(id, exercise = {}) {
   if (exercise.category === 'lower' || exercise.type === 'lower') result.add('legs');
   for (const region of ['chest', 'back', 'serratus']) if (matchesTrainingTarget(region, id, exercise)) result.add(region);
   for (const [region, codes] of Object.entries(MOBILITY_CODES)) if (codes.includes(exercise.catalogCode)) result.add(region);
-  if (['A07', 'A08', 'A09', 'C05', 'C06', 'C07', 'C12', 'C13', 'C15', 'H07'].includes(exercise.catalogCode)) result.add('shoulder');
+  if (['A07', 'A08', 'A18', 'C05', 'C06', 'C07', 'C15', 'H07'].includes(exercise.catalogCode)) result.add('shoulder');
   if (exercise.category === 'core' || exercise.type === 'core' || exercise.catalogCode === 'C16') result.add('core');
   // Custom exercises remain discoverable by their declared names and aliases.
   const description = words([exercise.name, exercise.nameEn, ...(exercise.aliases || [])].join(' '));
@@ -122,11 +121,10 @@ function syncManualSession(session, exercises, lang = 'zh') {
   const doses = [...session.prescriptions].sort((a, b) => SESSION_PHASES.indexOf(a.phase) - SESSION_PHASES.indexOf(b.phase));
   const firstStrength = doses.find(dose => dose.phase === 'strength');
   if (firstStrength && !firstStrength.preparation) {
-    const exercise = exercises[firstStrength.id] || {};
     const replacement = { ...firstStrength, preparation: { sets: 1, value: firstStrength.unit === 'seconds' ? '10' : '4',
       unit: firstStrength.unit === 'seconds' ? 'seconds' : 'reps', restSeconds: 30, perSide: firstStrength.perSide,
       instruction: text(lang, '同一動作以徒手或最輕可控阻力準備，不做到疲勞；完成後休息 30 秒。', 'Prepare with the same movement using bodyweight or the lightest controllable resistance, without fatigue; rest 30 seconds.') } };
-    if (!exercise.sequenceMinutes) doses[doses.indexOf(firstStrength)] = replacement;
+    doses[doses.indexOf(firstStrength)] = replacement;
   }
   const hasTraining = doses.some(dose => ['skill', 'strength', 'accessory'].includes(dose.phase)
     || ['lower', 'upper', 'power', 'footwork', 'reaction'].includes(exercises[dose.id]?.category));
@@ -143,7 +141,6 @@ export function addManualExercises(session, ids, { exercises = {}, eligibleExerc
   if (new Set(ids).size !== ids.length || ids.some(id => session.routine.includes(id))) fail('MANUAL_DUPLICATE_EXERCISE');
   if (session.routine.length + ids.length > MANUAL_MAX_EXERCISES) fail('MANUAL_CAPACITY');
   requireAvailable(ids, exercises, eligibleExercises);
-  if ([...session.routine, ...ids].filter(id => exercises[id]?.sequenceMinutes).length > 1) fail('MANUAL_SEQUENCE_LIMIT');
   if (ids.some(id => ['power', 'footwork', 'reaction'].includes(exercises[id].category) && phase !== 'skill')) fail('INVALID_AI_EXERCISE_PHASE');
   const doses = ids.map(id => defaultDose(id, eligibleExercises[id], phase));
   return syncManualSession({ ...session, prescriptions: [...session.prescriptions.map(clone), ...doses] }, exercises, lang);
@@ -157,7 +154,6 @@ export function updateManualPrescription(session, id, changes, { exercises = {},
   if (!Number.isInteger(dose.sets) || dose.sets < 1 || dose.sets > 5 || !values.length || values.some(value => value < 1 || value > (dose.unit === 'minutes' ? 240 : 120))
     || values.length === 2 && values[0] > values[1] || !['reps', 'seconds', 'minutes', 'breaths'].includes(dose.unit)
     || !Number.isInteger(dose.restSeconds) || dose.restSeconds < 0 || dose.restSeconds > 300 || typeof dose.perSide !== 'boolean' || !SESSION_PHASES.includes(dose.phase)) fail('MANUAL_INVALID_DOSE');
-  if (!validSequenceDose(id, dose)) fail('MANUAL_SEQUENCE_DOSE');
   if (['power', 'footwork', 'reaction'].includes(exercises[id]?.category) && dose.phase !== 'skill') fail('INVALID_AI_EXERCISE_PHASE');
   return syncManualSession({ ...session, prescriptions: session.prescriptions.map(item => item.id === id ? dose : clone(item)) }, exercises, lang);
 }
@@ -230,8 +226,6 @@ export function manualPlannerErrorMessage(error, lang = 'zh', exercises = {}) {
     MANUAL_EMPTY_DAY: ['這天尚未安排動作；請加入內容、明確選休息或移除日期。', 'This day is empty. Add exercises, explicitly choose rest, or remove the date.'],
     MANUAL_CAPACITY: ['每天最多 24 個動作，包含暖身與收操。這一批尚未加入，請減少選取或先移除既有動作。', 'Each day allows 24 exercises, including warm-up and cooldown. This batch was not added. Select fewer or remove an existing exercise.'],
     MANUAL_DUPLICATE_EXERCISE: ['同一天不能重複加入同一動作；這一批尚未加入。', 'The same exercise cannot be added twice to a day. This batch was not added.'],
-    MANUAL_SEQUENCE_LIMIT: ['每天只能選一套完整計時暖身，不能同時加入 6 分與 10 分流程。這一批尚未加入。', 'Choose only one complete timed flow per day. The 6- and 10-minute flows cannot both be added. This batch was not added.'],
-    MANUAL_SEQUENCE_DOSE: ['整套流程的時間包含全部段落與左右側，不能改成縮短組次。', 'A complete flow includes every part and both sides; its fixed dose cannot be shortened.'],
     MANUAL_INVALID_DOSE: ['請填有效組次：1–5 組、數值或遞增範圍、休息 0–300 秒。', 'Use a valid dose: 1–5 sets, a number or increasing range, and 0–300 seconds of rest.'],
     INVALID_AI_EXERCISE_PHASE: ['步法、反應與爆發動作必須放在技能階段，請回排課選正確階段。', 'Footwork, reaction and power exercises must use the skill phase. Return and choose that phase.'],
     AI_WARMUP_MISSING: ['訓練日還沒有暖身。請先加入合適的暖身，再檢查。', 'This training day needs a warm-up before review.'],

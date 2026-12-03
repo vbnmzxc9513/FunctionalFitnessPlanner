@@ -88,22 +88,19 @@ export function mergePreservingRecordedExercises(existingSession, nextSession, r
   const firstStrengthIndex = ordered.findIndex(dose => dose.phase === 'strength');
   if (firstStrengthIndex >= 0 && !ordered[firstStrengthIndex].preparation && !locked.has(ordered[firstStrengthIndex].id)) {
     const target = ordered[firstStrengthIndex];
-    const ex = exercises[target.id] || {};
-    if (!ex.sequenceMinutes) {
-      ordered[firstStrengthIndex] = {
-        ...target,
-        preparation: {
-          sets: 1,
-          value: target.unit === 'seconds' ? '10' : '4',
-          unit: target.unit === 'seconds' ? 'seconds' : 'reps',
-          restSeconds: 30,
-          perSide: target.perSide === true,
-          instruction: lang === 'en'
-            ? 'Prepare with the same movement using bodyweight or the lightest controllable resistance, without fatigue; rest 30 seconds.'
-            : '同一動作以徒手或最輕可控阻力準備，不做到疲勞；完成後休息 30 秒。',
-        },
-      };
-    }
+    ordered[firstStrengthIndex] = {
+      ...target,
+      preparation: {
+        sets: 1,
+        value: target.unit === 'seconds' ? '10' : '4',
+        unit: target.unit === 'seconds' ? 'seconds' : 'reps',
+        restSeconds: 30,
+        perSide: target.perSide === true,
+        instruction: lang === 'en'
+          ? 'Prepare with the same movement using bodyweight or the lightest controllable resistance, without fatigue; rest 30 seconds.'
+          : '同一動作以徒手或最輕可控阻力準備，不做到疲勞；完成後休息 30 秒。',
+      },
+    };
   }
 
   const hasTraining = ordered.some(

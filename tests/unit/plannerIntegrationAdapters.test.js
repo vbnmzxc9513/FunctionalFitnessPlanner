@@ -12,28 +12,29 @@ const session = prescriptions => ({ sessionType: 'training', routine: prescripti
 
 test('weekly preferences keep all eight daily opening doses while replacing a compatible training slot above eight exercises', () => {
   const opening = dailyWarmupPrescriptions();
-  const day = session([...opening, dose('bf_B04', 'strength'), dose('bf_D09', 'cooldown')]);
-  applyWeeklyChoices(day, exercises, ['bf_B03', 'bf_A14'], new Set());
+  const day = session([...opening, dose('bf_B04', 'strength'), dose('bf_H04', 'cooldown')]);
+  applyWeeklyChoices(day, exercises, ['bf_B05', 'bf_H03'], new Set());
   assert.equal(isDailyWarmupComplete(day), true);
   assert.deepEqual(day.prescriptions.filter(item => DAILY_WARMUP_IDS.includes(item.id)), opening);
-  assert.ok(day.routine.includes('bf_B03'));
-  assert.ok(day.routine.includes('bf_A14'));
+  assert.ok(day.routine.includes('bf_B05'));
+  assert.ok(day.routine.includes('bf_H03'));
   assert.ok(!day.routine.includes('bf_B04'));
-  assert.ok(!day.routine.includes('bf_D09'));
+  assert.ok(!day.routine.includes('bf_H04'));
 });
 
-test('old sequence dates remain intact and new recommendations exclude historical sequences', () => {
-  const old = dose('bf_A13', 'warmup');
-  const day = session([old, dose('bf_B04', 'strength'), dose('bf_D09', 'cooldown')]);
-  applyWeeklyChoices(day, exercises, ['bf_A06'], new Set());
-  assert.deepEqual(day.prescriptions.find(item => item.id === 'bf_A13'), old);
-  assert.ok(day.routine.includes('bf_A06'));
+test('existing warmup slots remain intact when weekly preferences replace cooldown and recommendations return valid catalog IDs', () => {
+  const opening = dose('bf_A02', 'warmup');
+  const day = session([opening, dose('bf_B04', 'strength'), dose('bf_H04', 'cooldown')]);
+  applyWeeklyChoices(day, exercises, ['bf_H03'], new Set());
+  assert.deepEqual(day.prescriptions.find(item => item.id === 'bf_A02'), opening);
+  assert.ok(day.routine.includes('bf_H03'));
   const recommendations = recommendWeeklyChoices(exercises, { healthStatus: 'unrestricted', equipment: [] }, 'balanced', exercises);
-  for (const id of ['bf_A12', 'bf_A13']) assert.equal(recommendations.includes(id), false);
+  assert.ok(recommendations.length > 0);
+  assert.ok(recommendations.every(id => Boolean(exercises[id])));
 });
 
 test('control exercises do not claim stretching or main movement coverage', () => {
-  for (const code of ['A07', 'A18', 'B13', 'B14', 'B15', 'B16', 'B17', 'C12', 'C13']) {
+  for (const code of ['A07', 'A18']) {
     const id = `bf_${code}`;
     assert.deepEqual(classifyBalanceExercise(id, exercises[id]), { mobility: [], patterns: [], unclassified: false }, id);
     assert.deepEqual(suggestedUses(id, exercises[id]), ['warmup', 'training'], id);

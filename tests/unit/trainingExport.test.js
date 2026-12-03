@@ -6,7 +6,7 @@ import { EXPORT_TEXT } from '../../src/i18n/export.js';
 const log = (overrides = {}) => ({ week: '2026-W40', day: 1, exerciseId: 'bf_B01', date: '2026-10-14', variant: 'dumbbell', loadKg: 5, loadBasis: 'per_dumbbell', resistanceLabel: 'PRIVATE_RESISTANCE_NOTE', unit: 'reps', perSide: true,
   sets: [{ value: 6, otherSide: 5 }, { value: 0, otherSide: 2 }], rir: 0, quality: 'unknown', symptoms: 'worse', nextDay: 'pending',
   planned: { sets: 3, value: '8', unit: 'reps', perSide: true, phase: 'strength', restSeconds: 90 }, schemaVersion: 1, ...overrides });
-const args = { from: '2026-10-10', to: '2026-10-16', today: '2026-10-16', exercises: { bf_B01: { name: '分腿蹲' }, bf_A12: { name: '每日暖身流程' } } };
+const args = { from: '2026-10-10', to: '2026-10-16', today: '2026-10-16', exercises: { bf_B01: { name: '分腿蹲' }, bf_A16: { name: '脊椎波浪滾動' } } };
 const make = overrides => buildTrainingReport({ ...args, logs: [log()], ...overrides });
 
 test('presets, inclusive calendar ranges and year/leap boundaries validate independently of plan weeks', () => {
@@ -37,11 +37,11 @@ test('actuals retain both sides, zeros, weight convention and unknowns without u
 });
 
 test('dated marks are separate from actuals, deduplicated by plan identity and never dated from the schedule', () => {
-  const progress = { '2026-W40': { completed: { day1_bf_B01: true, day2_bf_A12: true, day3_undated: true, day4_old: true, day5_unchecked: false },
-    completedAt: { day1_bf_B01: args.from, day2_bf_A12: args.to, day4_old: '2026-10-01' }, scheduleSnapshot: [{ secret: 'PRIVATE_PLAN' }] } };
+  const progress = { '2026-W40': { completed: { day1_bf_B01: true, day2_bf_A16: true, day3_undated: true, day4_old: true, day5_unchecked: false },
+    completedAt: { day1_bf_B01: args.from, day2_bf_A16: args.to, day4_old: '2026-10-01' }, scheduleSnapshot: [{ secret: 'PRIVATE_PLAN' }] } };
   const report = make({ progress });
   assert.deepEqual(report.counts, { actual: 1, actualDays: 1, completion: 1 });
-  assert.deepEqual(report.entries.find(entry => entry.kind === 'completion'), { date: args.to, kind: 'completion', name: '每日暖身流程' });
+  assert.deepEqual(report.entries.find(entry => entry.kind === 'completion'), { date: args.to, kind: 'completion', name: '脊椎波浪滾動' });
   assert.equal(report.warnings.undated, 1);
   assert.equal(JSON.stringify(report).includes('PRIVATE_PLAN'), false);
   assert.match(trainingReportText(report), /缺少有效實際日期/);

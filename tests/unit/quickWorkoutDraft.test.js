@@ -12,22 +12,30 @@ test('preview is immutable and adding the daily warmup produces eight independen
   const source = blank(), recipe = getQuickWorkout('daily-warmup');
   const preview = previewQuickWorkout(source, recipe, options);
   assert.deepEqual(source, blank()); assert.equal(preview.next.routine.length, 8); assert.equal(new Set(preview.next.routine).size, 8);
-  assert.equal(preview.next.routine.includes('bf_A13'), false);
   const operation = applyQuickWorkout(preview); assert.equal(operation.addedCount, 8); assert.deepEqual(undoQuickWorkout(operation), source);
 });
 
 test('duplicates default keep old phase/dose; explicit replace changes the same id only once', () => {
   const warmup = applyQuickWorkout(previewQuickWorkout(blank(), getQuickWorkout('daily-warmup'), options)).session;
   const original = warmup.prescriptions.find(dose => dose.id === 'bf_A15');
-  const kept = previewQuickWorkout(warmup, getQuickWorkout('hip-internal-rotation'), options);
+  const overlapping = {
+    name: 'Hip focus',
+    routine: ['bf_A15', 'bf_B01', 'bf_B02'],
+    prescriptions: [
+      { id: 'bf_A15', sets: 2, value: '8', unit: 'reps', restSeconds: 30, perSide: true, phase: 'accessory' },
+      { id: 'bf_B01', ...exercises.bf_B01.prescription, phase: 'strength' },
+      { id: 'bf_B02', ...exercises.bf_B02.prescription, phase: 'strength' },
+    ],
+  };
+  const kept = previewQuickWorkout(warmup, overlapping, options);
   assert.equal(kept.keptCount, 1); assert.equal(kept.addedIds.length, 2); assert.deepEqual(kept.next.prescriptions.find(dose => dose.id === 'bf_A15'), original);
-  const replaced = previewQuickWorkout(warmup, getQuickWorkout('hip-internal-rotation'), { ...options, duplicateChoices: { bf_A15: 'replace' } });
+  const replaced = previewQuickWorkout(warmup, overlapping, { ...options, duplicateChoices: { bf_A15: 'replace' } });
   assert.equal(replaced.replacedIds.length, 1); assert.equal(new Set(replaced.next.routine).size, replaced.next.routine.length); assert.equal(replaced.next.prescriptions.find(dose => dose.id === 'bf_A15').phase, 'accessory');
 });
 
 test('replacement and partial application require explicit confirmation and retain exact preview', () => {
   const warmup = applyQuickWorkout(previewQuickWorkout(blank(), getQuickWorkout('daily-warmup'), options)).session;
-  const preview = previewQuickWorkout(warmup, getQuickWorkout('foot-arch-control'), { ...options, mode: 'replace', replaceScope: 'warmup' });
+  const preview = previewQuickWorkout(warmup, getQuickWorkout('badminton-lower-base'), { ...options, mode: 'replace', replaceScope: 'warmup' });
   assert.equal(preview.removed.length, 8); assert.throws(() => applyQuickWorkout(preview), /QUICK_REPLACEMENT_CONFIRMATION/);
   assert.deepEqual(applyQuickWorkout(preview, { confirmReplacement: true }).session, preview.next);
   const partial = previewQuickWorkout(blank(), getQuickWorkout('daily-warmup'), { ...options, excludedIds: ['bf_A19'] });
@@ -57,7 +65,7 @@ test('saved strength snapshot restores preparation instruction before quick reus
 
 test('saved recipe regions come from real movements even when saved metadata contains purpose tags only', async () => {
   const { quickWorkoutRegions } = await import('../../src/domain/quickWorkoutDraft.js');
-  assert.ok(quickWorkoutRegions({ routine: ['bf_B16', 'bf_B17'], tags: ['控制'] }, exercises).includes('hip'));
-  assert.ok(quickWorkoutRegions({ routine: ['bf_B13', 'bf_B14'], tags: ['控制'] }, exercises).includes('ankle'));
-  assert.ok(quickWorkoutRegions({ routine: ['bf_C12', 'bf_C13'], tags: ['控制'] }, exercises).includes('shoulder'));
+  assert.ok(quickWorkoutRegions({ routine: ['bf_A15', 'bf_H04'], tags: ['控制'] }, exercises).includes('hip'));
+  assert.ok(quickWorkoutRegions({ routine: ['bf_A02', 'bf_H01'], tags: ['控制'] }, exercises).includes('ankle'));
+  assert.ok(quickWorkoutRegions({ routine: ['bf_C05', 'bf_H07'], tags: ['控制'] }, exercises).includes('shoulder'));
 });

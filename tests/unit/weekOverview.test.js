@@ -38,7 +38,7 @@ test('target priorities change real main order and main-specific warm-up without
   assert.deepEqual(main.routine.slice(0, 8), DAILY_WARMUP_IDS);
   const compactCatalog = { ...exercises, bf_A16: { ...exercises.bf_A16, active: false } };
   const compact = generateTemplatePlan(compactCatalog, { ...context, targetRegions: ['upper'], stiffnessRegions: ['shoulder'] }, 35, 'zh', options);
-  assert.ok(compact.schedule.some(day => day.prescriptions.some(dose => dose.phase === 'warmup' && dose.id === 'bf_A09')), 'when the flow is disabled, targeted individual warm-up remains available');
+  assert.ok(compact.schedule.some(day => day.prescriptions.some(dose => dose.phase === 'warmup' && dose.id === 'bf_H07')), 'when the flow is disabled, targeted individual warm-up remains available');
   const sets = plan => plan.schedule.flatMap(day => day.prescriptions).filter(dose => ['strength', 'accessory'].includes(dose.phase)).reduce((sum, dose) => sum + dose.sets, 0);
   assert.ok(sets(targeted) <= sets(base));
   const first = main.prescriptions.find(dose => dose.phase === 'strength');
@@ -82,7 +82,7 @@ test('overview uses actual phases, includes weekend court days and labels legacy
   assert.equal(overview.days[5].type, 'unplanned');
   assert.equal(overview.days[5].minutes, null);
   assert.ok(overview.counts.skill > 0, 'skill inside a strength day is counted');
-  assert.deepEqual(overview.targetCoverage[0].days, plan.schedule.filter(day => day.prescriptions.some(dose => dose.phase === 'strength' && ['bf_B11', 'bf_B03', 'bf_B04', 'bf_B06'].includes(dose.id))).map(day => day.day));
+  assert.deepEqual(overview.targetCoverage[0].days, plan.schedule.filter(day => day.prescriptions.some(dose => dose.phase === 'strength' && ['bf_B11', 'bf_B04', 'bf_B06'].includes(dose.id))).map(day => day.day));
   const legacy = buildWeekOverview(plan.schedule, exercises, options.currentWeek);
   assert.equal(legacy.intent, null);
   assert.ok(legacy.days.every(day => day.court === null));

@@ -427,7 +427,7 @@ service cloud.firestore {
     function publicCatalogId(id) {
       // One anchored match keeps repeated chunk checks inside the expression
       // budget while accepting exactly the real catalog identities.
-      return id is string && id.matches('^(bulgarian|dead_bug|shoulder_press|plank_row|weighted_lunge|bf_(A(0[1-9]|1[0-9])|B(0[1-9]|1[013-79]|2[0-3])|C(0[1-9]|1[0-4]|1[7-9]|2[0-7])|D(0[2-9]|1[01])|E(0[1-9]|1[0-2])|F0[1-6]|G0[1-8]|H(0[1-9]|1[0-3])|I0[1-4]))$');
+      return id is string && id.matches('^(bulgarian|dead_bug|shoulder_press|plank_row|weighted_lunge|bf_(A(0[12678]|1[05-9])|B(0[124-9]|1[019]|2[0-3])|C(0[1-9]|1[0147-9]|2[02457])|D(0[2-8]|1[01])|E(0[1-59]|1[01])|F0[1-6]|G0[1268]|H(0[1-9]|1[0-3])|I0[1-4]))$');
     }
     function publicRoutine(ids, maximum) {
       return ids is list && ids.size() <= maximum && ids.toSet().size() == ids.size()
@@ -473,13 +473,8 @@ service cloud.firestore {
     function publicJumpDose(dose) {
       let parts = dose.value.split('[–-]');
       let high = int(parts[parts.size() - 1]);
-      return !dose.id.matches('^bf_E(0[2-9]|10)$')
+      return !dose.id.matches('^bf_E(0[2-59]|10)$')
         || (dose.unit == 'reps' && dose.sets * high * (dose.perSide ? 2 : 1) <= 24);
-    }
-    function publicSequenceDose(dose) {
-      return !(dose.id in ['bf_A12', 'bf_A13'])
-        || (dose.sets == 1 && dose.value == (dose.id == 'bf_A12' ? '6' : '10')
-          && dose.unit == 'minutes' && dose.perSide == false && dose.restSeconds == 0 && !('preparation' in dose));
     }
     function publicDose(dose) {
       return dose is map && dose.keys().hasOnly(['id', 'phase', 'sets', 'value', 'unit', 'restSeconds', 'perSide', 'preparation'])
@@ -490,7 +485,7 @@ service cloud.firestore {
         && publicNumericValue(dose.value, dose.unit == 'seconds' ? 600 : (dose.unit == 'minutes' ? 10 : (dose.unit == 'breaths' ? 30 : 100)))
         && dose.restSeconds is int && dose.restSeconds >= 0 && dose.restSeconds <= 300 && dose.perSide is bool
         && (!('preparation' in dose) || (dose.phase in ['strength', 'accessory'] && publicPreparation(dose.preparation)))
-        && publicJumpDose(dose) && publicSequenceDose(dose);
+        && publicJumpDose(dose);
     }
     function shareHeader(appId, id) {
       return get(/databases/$(database)/documents/artifacts/$(appId)/sharedPlans/$(id)).data;

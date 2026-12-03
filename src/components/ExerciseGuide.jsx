@@ -7,7 +7,7 @@ const ExerciseDemoPlayer = lazy(() => import('./ExerciseDemoPlayer.jsx'));
 
 export default function ExerciseGuide({ id, exercise = {}, lang = 'zh', expanded = false }) {
   const targetId = id || exercise.id;
-  const initiallyOpen = expanded || ['bf_A12', 'bf_A13'].includes(targetId);
+  const initiallyOpen = expanded;
   const [isOpen, setIsOpen] = useState(initiallyOpen);
   const [guides, setGuides] = useState(getCachedExerciseGuides);
   const [loadFailed, setLoadFailed] = useState(false);

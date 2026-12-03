@@ -22,7 +22,7 @@ test('intake flags actual date availability, short time and limits before making
 });
 
 test('coach counts reflect actual prescriptions, including skill-only days and missing selected goals', () => {
-  const plan = create({ ...profile, focus: 'coordination', context: { ...context, badmintonDays: [], targetRegions: ['calves'], weeklyExerciseIds: ['bf_B03', 'missing'] } });
+  const plan = create({ ...profile, focus: 'coordination', context: { ...context, badmintonDays: [], targetRegions: ['calves'], weeklyExerciseIds: ['bf_B05', 'missing'] } });
   const facts = coachPlanFacts(plan, exercises);
   assert.equal(facts.count.strength, plan.sessions.filter(day => day.prescriptions.some(dose => dose.phase === 'strength')).length);
   assert.ok(facts.count.control > 0);
@@ -36,7 +36,7 @@ test('coach counts reflect actual prescriptions, including skill-only days and m
   assert.equal(empty.scheduledChoices, 0);
   assert.equal(empty.mobilityCount, 0);
   assert.equal(empty.maxMinutes, 0);
-  const legacy = coachPlanFacts({ sessions: [{ routine: ['bf_B03'], sessionType: 'training' }] }, exercises);
+  const legacy = coachPlanFacts({ sessions: [{ routine: ['bf_B05'], sessionType: 'training' }] }, exercises);
   assert.equal(legacy.count.unspecified, 1);
   assert.equal(legacy.count.control, 0, 'missing prescriptions do not become confirmed control training');
 });

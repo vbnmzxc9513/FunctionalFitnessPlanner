@@ -38,8 +38,8 @@ try {
   await click('dialog [data-testid="combo-add-saved-warmup"]');
   await page.waitForFunction(() => window.pendingUses.length === 1);
   assert.equal((await sessions('test-a'))[0].routine.length, 8, 'Draft addition completes while markUsed is unresolved and store.busy is true');
-  await click('dialog [data-testid="combo-add-hip-internal-rotation"]');
-  assert.equal((await sessions('test-a'))[0].routine.length, 10, 'Another combo can be added before ancillary write resolves');
+  await click('dialog [data-testid="combo-add-badminton-lower-base"]');
+  assert.equal((await sessions('test-a'))[0].routine.length, 11, 'Another combo can be added before ancillary write resolves');
   await click('dialog .combo-first-panel-footer button.manual-text-action');
   assert.equal((await sessions('test-a'))[0].routine.length, 8, 'Undo B retains A');
   await page.evaluate(() => window.pendingUses[0].reject(new Error('SIMULATED_NETWORK_FAILURE')));
@@ -50,7 +50,7 @@ try {
   const remove = await page.waitForSelector('button[aria-label="移除 嬰兒式動態後坐"]', { visible: true }); await remove.click();
   assert.equal((await sessions('test-a'))[0].routine.length, 7);
   await click('.manual-operation-notice button'); assert.equal((await sessions('test-a'))[0].routine.length, 8, 'Removal uses the same fresh parent undo');
-  await click('[data-testid="manual-add-content"]'); await click('dialog [data-testid="combo-add-hip-internal-rotation"]'); await click('[data-testid="combo-panel-done"]');
+  await click('[data-testid="manual-add-content"]'); await click('dialog [data-testid="combo-add-badminton-lower-base"]'); await click('[data-testid="combo-panel-done"]');
   await click('.manual-session-heading summary');
   await page.$eval('[data-testid="manual-session-name"]', input => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '已修改名稱'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   assert.equal(await page.$('.manual-operation-notice button'), null, 'Subsequent name edit invalidates earlier addition undo');
@@ -62,7 +62,7 @@ try {
   await page.evaluate(() => window.pendingUses[1].reject(new Error('OLD_ACCOUNT_REQUEST')));
   assert.equal((await sessions('test-c'))[0].routine.length, 0, 'Old account ancillary completion cannot write a new account draft');
   assert.equal((await sessions('test-b'))[0].routine.length, 8);
-  assert.equal((await sessions('test-a'))[0].routine.length, 10);
+  assert.equal((await sessions('test-a'))[0].routine.length, 11);
   assert.ok(!await page.$eval('body', body => body.textContent.includes('OLD_ACCOUNT_REQUEST')));
   assert.deepEqual(errors, []);
   console.log('Delayed/failed markUsed, store.busy independence, continuous add, latest undo, removal undo, edit invalidation and account isolation passed.');

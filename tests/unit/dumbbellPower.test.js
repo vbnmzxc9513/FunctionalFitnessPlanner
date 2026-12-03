@@ -6,17 +6,17 @@ import { addManualExercises, createManualSession } from '../../src/domain/manual
 import { exerciseTags, matchesExerciseQuery } from '../../src/domain/exerciseTags.js';
 import { getExerciseGuide } from '../../src/data/exerciseGuides.js';
 import { createPlanPayload, validatePlanPayload, rebuildPlanDays } from '../../src/domain/sharedPlans.js';
-const ids = ['bf_E11', 'bf_E12'];
+const ids = ['bf_E11'];
 const context = { healthStatus: 'unrestricted', equipment: ['dumbbell'], experience: 'intermediate', recoveryState: 'normal', badmintonDays: [], trainingDays: [1,3,5], weeklyExerciseIds: ids };
 
-test('requested dumbbell power movements are searchable, tagged and guided in both languages', () => {
+test('requested dumbbell power movement is searchable, tagged and guided in both languages', () => {
   for (const lang of ['zh','en']) {
     const exercises = catalogExercises(lang);
-    for (const [index,id] of ids.entries()) {
+    for (const id of ids) {
       const movement = exercises[id];
       assert.equal(movement.active, true);
-      assert.ok(matchesExerciseQuery(id, movement, index ? '啞鈴原地跳轉' : '啞鈴火箭推', lang));
-      assert.ok(matchesExerciseQuery(id, movement, index ? 'jump turn' : 'thruster', lang));
+      assert.ok(matchesExerciseQuery(id, movement, '啞鈴火箭推', lang));
+      assert.ok(matchesExerciseQuery(id, movement, 'thruster', lang));
       const tags = exerciseTags(id,movement,lang);
       for (const tag of lang === 'en' ? ['Full body','Legs','Core','Power'] : ['全身','下肢整體','核心／腹部','爆發']) assert.ok(tags.includes(tag), `${id}: ${tag}`);
       assert.equal(getExerciseGuide(id,movement,lang).guide.steps.length,2);
@@ -28,12 +28,9 @@ test('equipment and shoulder treatment restrictions remain enforced without begi
   const exercises = catalogExercises();
   const available = manualPlanningExercises(exercises,context);
   assert.ok(ids.every(id=>available[id]));
-  assert.ok(manualPlanningExercises(exercises,{...context,experience:'beginner'}).bf_E12);
   assert.ok(manualPlanningExercises(exercises,{...context,experience:'beginner'}).bf_E11);
   for (const change of [{equipment:[]},{healthStatus:'restricted'}]) for (const id of ids) assert.equal(manualPlanningExercises(exercises,{...context,...change})[id],undefined);
   assert.equal(exercises.bf_E11.jumpContacts,0);
-  assert.equal(exercises.bf_E12.jumpContacts,1);
-  assert.equal(exercises.bf_E12.prescription.perSide,true);
 });
 
 test('power doses survive manual add, share and import with correct phases', () => {

@@ -72,7 +72,7 @@ function extractCandidateJson(prompt) {
   };
 }
 
-test('typical eligible catalog stays unbudgeted and full 121-exercise catalog stays bounded under 60,000 UTF-8 bytes', () => {
+test('typical eligible catalog stays unbudgeted and full 95-exercise catalog stays bounded under 60,000 UTF-8 bytes', () => {
   for (const lang of ['zh', 'en']) {
     const catalog = catalogExercises(lang);
     const gymContext = normalizePlanningContext({
@@ -82,7 +82,7 @@ test('typical eligible catalog stays unbudgeted and full 121-exercise catalog st
       experience: 'advanced',
     });
     const gymEligible = eligibleExercises(catalog, gymContext);
-    const gymEntries = Object.entries(gymEligible).filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted);
+    const gymEntries = Object.entries(gymEligible).filter(([, exercise]) => exercise.active !== false && !exercise.deleted);
     const gymPrompt = buildPlanningPrompt({
       availableExercises: gymEligible,
       context: gymContext,
@@ -103,8 +103,8 @@ test('typical eligible catalog stays unbudgeted and full 121-exercise catalog st
       experience: 'advanced',
     });
     const eligible = eligibleExercises(catalog, context);
-    const expectedEntries = Object.entries(eligible).filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted);
-    assert.equal(expectedEntries.length, 121);
+    const expectedEntries = Object.entries(eligible).filter(([, exercise]) => exercise.active !== false && !exercise.deleted);
+    assert.equal(expectedEntries.length, 95);
 
     const prompt = buildPlanningPrompt({
       availableExercises: eligible,
@@ -143,7 +143,7 @@ test('selectPromptCandidates fast path returns all candidates unmodified with bu
 test('selectPromptCandidates supports [id, exercise] tuple entries and serialized-only objects with deterministic tiering', () => {
   const catalog = catalogExercises('en');
   const entries = Object.entries(catalog)
-    .filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted)
+    .filter(([, exercise]) => exercise.active !== false && !exercise.deleted)
     .map(([id, exercise]) => [id, exercise, { id, category: exercise.category, priority: !!exercise.priority }]);
   const result = selectPromptCandidates(entries, {
     profile: {
@@ -164,7 +164,7 @@ test('selectPromptCandidates supports [id, exercise] tuple entries and serialize
   }
 
   const serializedOnly = Object.entries(catalog)
-    .filter(([, exercise]) => !exercise.legacySequence && exercise.active !== false && !exercise.deleted)
+    .filter(([, exercise]) => exercise.active !== false && !exercise.deleted)
     .map(([id, exercise]) => ({ id, category: exercise.category, priority: !!exercise.priority }));
   const serializedResult = selectPromptCandidates(serializedOnly, {
     profile: { targetRegions: ['serratus'], stiffnessRegions: ['ankle'] },
@@ -178,7 +178,7 @@ test('selectPromptCandidates supports [id, exercise] tuple entries and serialize
   }
 });
 
-test('323-exercise worst-case stress test stays under 60KB, protects critical tiers, and is deterministic in zh and en', () => {
+test('295-exercise worst-case stress test stays under 60KB, protects critical tiers, and is deterministic in zh and en', () => {
   const synthetic = buildSyntheticCustomExercises(200);
 
   for (const lang of ['zh', 'en']) {
@@ -191,7 +191,7 @@ test('323-exercise worst-case stress test stays under 60KB, protects critical ti
     });
     const eligible = eligibleExercises(catalog, context);
     const combined = { ...eligible, ...synthetic };
-    assert.equal(Object.keys(combined).length, 323);
+    assert.equal(Object.keys(combined).length, 295);
 
     const previousPlan = generateTemplatePlan(catalog, context, 40, lang, {
       currentDate: '2026-10-19',
@@ -230,7 +230,7 @@ test('323-exercise worst-case stress test stays under 60KB, protects critical ti
     assert.ok(bytes <= DEFAULT_MAX_PROMPT_BYTES, `${lang} stress prompt exceeded ${DEFAULT_MAX_PROMPT_BYTES}: ${bytes}`);
 
     const { prefix, candidates } = extractCandidateJson(promptA);
-    assert.match(prefix, /已依每日暖身、本週手選、前期課表、目標部位與僵硬部位優先保留 \d+\/321 項候選動作以符合提示上限；未列項目不可引用。/);
+    assert.match(prefix, /已依每日暖身、本週手選、前期課表、目標部位與僵硬部位優先保留 \d+\/295 項候選動作以符合提示上限；未列項目不可引用。/);
 
     const selectedIds = new Set(candidates.map(item => item.id));
     for (const id of DAILY_WARMUP_IDS) {
@@ -245,7 +245,7 @@ test('323-exercise worst-case stress test stays under 60KB, protects critical ti
       }
     }
     const targetMatchedIds = Object.entries(eligible)
-      .filter(([id, exercise]) => !exercise.legacySequence && exercise.active !== false
+      .filter(([id, exercise]) => exercise.active !== false
         && exerciseTrainingTargets(id, exercise).some(region => targetRegions.includes(region)))
       .map(([id]) => id);
     for (const id of targetMatchedIds) {

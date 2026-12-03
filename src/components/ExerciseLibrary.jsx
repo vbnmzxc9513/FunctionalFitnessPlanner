@@ -280,7 +280,7 @@ export default function ExerciseLibrary({ t, exercises, adding, onAdd, createSco
       const todayLabel = inToday
         ? (en ? 'Remove from today’s workout' : '從今日課表移除')
         : (en ? 'Add to today’s workout' : '加入今日課表');
-      const canAddToday = !!weeklyAvailable[id] && !exercise.legacySequence;
+      const canAddToday = !!weeklyAvailable[id];
 
       return <article key={id} data-testid={`library-exercise-${id}`} data-expanded={isExpanded} data-inactive={exercise.active === false} className="library-card">
         <div className="library-row-head">
@@ -310,7 +310,7 @@ export default function ExerciseLibrary({ t, exercises, adding, onAdd, createSco
               <button type="button" disabled={busy} role="switch" aria-checked={exercise.active !== false} aria-label={exercise.name} onClick={() => onToggle(id)} className={`w-12 h-6 rounded-full relative shrink-0 ${exercise.active === false ? 'bg-slate-200' : 'bg-sky-500'}`}><span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${exercise.active === false ? '' : 'translate-x-6'}`} /></button>
               <button type="button" disabled={busy} aria-label={`${t('removeExercise')} ${exercise.name}`} onClick={() => onDelete(id)} className="library-icon-btn text-red-500"><Trash2 size={17} /></button>
             </> : <>
-              {onToggleTodayExercise && !exercise.legacySequence && <button
+              {onToggleTodayExercise && <button
                 type="button"
                 data-testid={`library-today-${id}`}
                 aria-pressed={inToday}

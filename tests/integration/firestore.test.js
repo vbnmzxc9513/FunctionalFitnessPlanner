@@ -138,8 +138,8 @@ test('AI doses and empty recovery days persist, restore, and reject invalid pres
 });
 test('phases, preparation and recovery instructions persist at the full eight-exercise limit', async () => {
   const base = structuredClone(DEFAULT_SCHEDULE_I18N.zh[3]);
-  base.routine.splice(2, 0, 'bf_A03'); base.routine.push('bf_H03');
-  base.prescriptions.push({ id: 'bf_A03', ...EXERCISES_I18N.zh.bf_A03.prescription, phase: 'warmup' }, { id: 'bf_H03', ...EXERCISES_I18N.zh.bf_H03.prescription, phase: 'cooldown' });
+  base.routine.splice(2, 0, 'bf_A02'); base.routine.push('bf_H03');
+  base.prescriptions.push({ id: 'bf_A02', ...EXERCISES_I18N.zh.bf_A02.prescription, phase: 'warmup' }, { id: 'bf_H03', ...EXERCISES_I18N.zh.bf_H03.prescription, phase: 'cooldown' });
   const full = { conclusion: 'Complete phased plan', schedule: [1, 2, 3, 4, 5].map(day => ({ ...structuredClone(base), day })) };
   assert.equal(base.routine.length, 8);
   await assertSucceeds(savePlan(uid, week, full, plan, false, 0));
@@ -240,14 +240,14 @@ test('saved weekly intent survives editing and restore while rules bound its fie
   };
   const weeklyIntent = { focus: 'stability', targetRegions: ['upper', 'core'], stiffnessRegions: ['thoracic'],
     badmintonDays: [2, 5, 6], dailyTime: 35, competitionDate: '2026-11-16' };
-  const original = { ...plan, weeklyIntent: { ...weeklyIntent, weeklyExerciseIds: ['bf_B03', 'dead_bug'] } };
-  weeklyIntent.weeklyExerciseIds = ['bf_B03', 'dead_bug'];
+  const original = { ...plan, weeklyIntent: { ...weeklyIntent, weeklyExerciseIds: ['bf_B02', 'dead_bug'] } };
+  weeklyIntent.weeklyExerciseIds = ['bf_B02', 'dead_bug'];
   await persist(original, false, 0);
   assert.deepEqual((await getDoc(userDoc(owner, 'plans', week))).data().weeklyIntent, weeklyIntent);
   await persist({ ...original, weeklyIntent: { ...weeklyIntent, focus: 'strength' } }, false, 1);
   await persist(null, true, 2);
   assert.deepEqual((await getDoc(userDoc(owner, 'plans', week))).data().weeklyIntent, weeklyIntent);
-  const maximum = ['bf_B03', 'dead_bug', 'bf_A06', 'bf_H03', 'bf_B05', 'bf_A01', 'bf_F01', 'bf_D09'];
+  const maximum = ['bf_B02', 'dead_bug', 'bf_A06', 'bf_H03', 'bf_B05', 'bf_A01', 'bf_F01', 'bf_H04'];
   await persist({ ...original, weeklyIntent: { ...weeklyIntent, weeklyExerciseIds: maximum } }, false, 3);
   assert.deepEqual((await getDoc(userDoc(owner, 'plans', week))).data().weeklyIntent.weeklyExerciseIds, maximum);
   const detailedTargets = ['serratus', 'rotator_cuff', 'glutes', 'calves'];
@@ -255,7 +255,7 @@ test('saved weekly intent survives editing and restore while rules bound its fie
   assert.deepEqual((await getDoc(userDoc(owner, 'plans', week))).data().weeklyIntent.targetRegions, detailedTargets);
   for (const change of [{ targetRegions: ['serratus', 'rotator_cuff', 'glutes', 'calves', 'core'] }, { targetRegions: ['fake'] }, { targetRegions: ['core', 'core'] }, { stiffnessRegions: ['hip', 'ankle', 'thoracic'] },
     { badmintonDays: [8] }, { dailyTime: 1000 }, { focus: 'medical' }, { healthNotes: 'not part of intent' },
-    { weeklyExerciseIds: ['bad/id'] }, { weeklyExerciseIds: [8] }, { weeklyExerciseIds: ['bf_B03', 'bf_B03'] },
+    { weeklyExerciseIds: ['bad/id'] }, { weeklyExerciseIds: [8] }, { weeklyExerciseIds: ['bf_B02', 'bf_B02'] },
     { weeklyExerciseIds: Array.from({ length: 9 }, (_, n) => `move_${n}`) }, { sorenessRegions: ['hip'] }]) {
     await assertFails(setDoc(userDoc(owner, 'plans', week), { ...plan, weeklyIntent: { ...weeklyIntent, ...change } }));
   }

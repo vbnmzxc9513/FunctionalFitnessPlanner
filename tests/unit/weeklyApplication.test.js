@@ -13,9 +13,9 @@ const source = () => ({ conclusion: 'Weekly preview', schedule: Array.from({ len
 })) });
 test('weekly preview preserves Monday–Friday dates midweek without shifting or dropping past days', () => {
   const plan = source(), original = structuredClone(plan);
-  const foot = getQuickWorkout('foot-arch-control');
-  plan.schedule[0].routine.push(...foot.routine);
-  plan.schedule[0].prescriptions.push(...foot.prescriptions);
+  const core = getQuickWorkout('badminton-core-back');
+  plan.schedule[0].routine.push(...core.routine);
+  plan.schedule[0].prescriptions.push(...core.prescriptions);
   plan.schedule[0].sessionType = 'training';
   const withTraining = structuredClone(plan);
   const draft = weeklyApplicationDraft(plan, profile, '2026-W45', { today: '2026-11-04', exercises });

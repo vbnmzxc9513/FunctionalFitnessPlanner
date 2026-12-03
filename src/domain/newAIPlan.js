@@ -8,7 +8,6 @@ import { DAILY_WARMUP_IDS, dailyWarmupPrescriptions, isDailyWarmupComplete } fro
  * a source of fabricated completion records. */
 export function validateNewAIPlan(raw, exercises, dailyTime, options = {}) {
   const plan = validateGeneratedPlan(raw, exercises, dailyTime, { calendarDays: options.calendarDays });
-  if (plan.schedule.some(day => day.routine.some(id => ['bf_A12', 'bf_A13'].includes(id)))) throw new Error('AI_LEGACY_WARMUP');
   if (plan.schedule.some(day => day.prescriptions.some(dose => dose.id === 'bf_A01' && ['warmup', 'recovery'].includes(dose.phase)))) throw new Error('AI_AEROBIC_WARMUP');
   const reference = generateTemplatePlan(exercises, options.context, dailyTime, options.lang, {
     ...options, calendarDays: options.calendarDays || plan.schedule.map(day => day.day),

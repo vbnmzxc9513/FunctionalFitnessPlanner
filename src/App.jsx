@@ -448,7 +448,7 @@ function FitnessApp({ account, calendar, publicDraft, onPublicDraft, pendingDraf
         if (inner?.message !== 'AI_WARMUP_MISSING') throw inner;
         const warmupDoses = dailyWarmupPrescriptions('warmup').filter(dose => weeklyAvailable[dose.id]);
         const fallbackWarmup = !warmupDoses.length
-          ? Object.entries(weeklyAvailable).find(([, ex]) => ex.category === 'warmup' && !ex.legacySequence)
+          ? Object.entries(weeklyAvailable).find(([, ex]) => ex.category === 'warmup')
           : null;
         const seedPrescriptions = warmupDoses.length
           ? warmupDoses

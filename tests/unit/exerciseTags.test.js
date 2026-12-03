@@ -10,7 +10,7 @@ test('body menu exposes chest and specific upper/lower regions without excluding
  for(const part of ['chest','back','arms','shoulder','serratus','core','thoracic','hip','glutes','quadriceps','hamstrings','adductors','calves','ankle','foot','neck'])assert.ok(BODY_PARTS.some(([v])=>v===part));
  for(const code of ['C02','C03','C11','H07'])assert.equal(matchesBodyPart(`bf_${code}`,all[`bf_${code}`],'chest'),true,code);
  assert.equal(matchesBodyPart('bf_B11',all.bf_B11,'chest'),false);
- assert.equal(matchesBodyPart('bf_C12',all.bf_C12,'serratus'),true);
+ assert.equal(matchesBodyPart('bf_C07',all.bf_C07,'serratus'),true);
 });
 test('custom movement tags are explicit about unknown regions and do not confuse thoracic with chest',()=>{
  assert.ok(exerciseTags('mine',{name:'我的自訂動作',type:'full'}).includes('未分類'));
@@ -22,7 +22,7 @@ test('custom movement tags are explicit about unknown regions and do not confuse
 });
 
 test('shared search preserves codes and aliases while adding region and purpose tags',()=>{
- assert.equal(matchesExerciseQuery('bf_B03',all.bf_B03,'B03'),true);
+ assert.equal(matchesExerciseQuery('bf_B04',all.bf_B04,'B04'),true);
  assert.equal(matchesExerciseQuery('bf_C11',all.bf_C11,'胸 訓練'),true);
  assert.equal(matchesExerciseQuery('bf_C11',all.bf_C11,'胸 小腿'),false);
  assert.equal(matchesExerciseQuery('custom',{name:'我的動作',aliases:['旋轉推胸']},'旋轉推胸'),true);

@@ -21,7 +21,7 @@ function cleanAdjustedDose(dose, baseline, exercise) {
     || typeof dose.value !== 'string' || !/^\d+(?:[–-]\d+)?$/.test(dose.value)
     || !['id', 'unit', 'restSeconds', 'perSide'].every(key => dose[key] === baseline[key]) || !noMore(dose.value, baseline.value, baseline.unit)) reject();
   const recoveryMove = exercise && !exercise.shoulderLoaded && !exercise.jumpContacts
-    && (['warmup', 'recovery', 'cooldown', 'mobility'].includes(exercise.category) || exercise.type === 'mobility' || ['bf_D09', 'bf_I01', 'bf_G07'].includes(dose.id));
+    && (['warmup', 'recovery', 'cooldown', 'mobility'].includes(exercise.category) || exercise.type === 'mobility' || dose.id === 'bf_I01');
   if (dose.phase !== baseline.phase && !(dose.phase === 'recovery' && recoveryMove)) reject();
   let preparation;
   if (dose.preparation !== undefined) {

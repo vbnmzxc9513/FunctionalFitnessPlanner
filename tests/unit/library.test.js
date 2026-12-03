@@ -11,8 +11,8 @@ test('personal uses sanitize invalid values, remove duplicates and keep stable p
   assert.deepEqual(libraryGroups(null), []);
 });
 
-test('suggested uses support breathing and mobility in multiple parts without changing a prescription', () => {
-  assert.deepEqual(suggestedUses('bf_D09', { category: 'core' }), ['warmup', 'cooldown']);
+test('suggested uses support mobility in multiple parts without changing a prescription', () => {
+  assert.deepEqual(suggestedUses('bf_A02', { category: 'warmup', type: 'mobility' }), ['warmup', 'cooldown']);
   assert.deepEqual(suggestedUses('bf_A01', { category: 'warmup', type: 'mobility' }), ['warmup']);
   assert.deepEqual(suggestedUses('bf_H01', { category: 'recovery', type: 'mobility' }), ['cooldown']);
   assert.deepEqual(suggestedUses('legacy_mobility', { type: 'mobility' }), ['warmup', 'cooldown']);
@@ -49,7 +49,7 @@ test('library controls and purpose names cover both languages', () => {
 
 test('light mobility supports warm-up and cool-down while shoulder accessory drills remain out of cool-down', () => {
   const catalog = catalogExercises();
-  for (const code of ['A02', 'A03', 'A04', 'A05', 'A06', 'A09', 'A10', 'A11']) {
+  for (const code of ['A02', 'A06', 'A10', 'A15', 'A16', 'A17', 'A19']) {
     const id = `bf_${code}`;
     assert.deepEqual(suggestedUses(id, catalog[id]), ['warmup', 'cooldown']);
   }
@@ -66,11 +66,11 @@ test('normal templates expose their actual cool-down and recovery mobility in th
   const options = { currentDate: '2026-10-12', currentWeek: '2026-W42' };
   const seen = new Set();
   // Exercise unavailable alternatives too: rotation must stay discoverable after choosing a fallback.
-  for (const weeklyExerciseIds of [[], ['bf_D09'], ['bf_A11'], ['bf_A03']]) for (const excluded of [[], ['bf_A16'], ['bf_A16', 'bf_A06'], ['bf_A16', 'bf_A11', 'bf_A06', 'bf_H12'], ['bf_A16', 'bf_A05']]) {
+  for (const weeklyExerciseIds of [[], ['bf_H04'], ['bf_A06'], ['bf_H03']]) for (const excluded of [[], ['bf_A16'], ['bf_A16', 'bf_A06'], ['bf_A16', 'bf_A06', 'bf_H12'], ['bf_A16', 'bf_H06']]) {
     const available = Object.fromEntries(Object.entries(catalog).filter(([id]) => !excluded.includes(id)));
     const plan = generateTemplatePlan(available, { ...profile, weeklyExerciseIds }, 35, 'zh', options);
     const coolDowns = plan.schedule.flatMap(day => day.prescriptions.filter(dose => dose.phase === 'cooldown'));
-    if (weeklyExerciseIds.includes('bf_D09')) assert.ok(coolDowns.length > 0, 'an explicitly selected optional finish remains scheduled');
+    if (weeklyExerciseIds.includes('bf_H04')) assert.ok(coolDowns.length > 0, 'an explicitly selected optional finish remains scheduled');
     const mobility = plan.schedule.flatMap(day => day.prescriptions.filter(dose => dose.phase === 'recovery' && available[dose.id].type === 'mobility'));
     for (const dose of coolDowns) {
       seen.add(dose.id);
@@ -82,5 +82,5 @@ test('normal templates expose their actual cool-down and recovery mobility in th
       if (['bf_A07', 'bf_A18'].includes(dose.id)) assert.equal(matchesLibraryPurpose(dose.id, available[dose.id], 'cooldown'), false, 'scapular control does not become stretching in recovery');
     }
   }
-  for (const id of ['bf_A11', 'bf_A06', 'bf_A10', 'bf_A03', 'bf_A05', 'bf_A18']) assert.ok(seen.has(id), `${id} should be exercised by a real template`);
+  for (const id of ['bf_A06', 'bf_A10', 'bf_H03', 'bf_H06', 'bf_A18']) assert.ok(seen.has(id), `${id} should be exercised by a real template`);
 });

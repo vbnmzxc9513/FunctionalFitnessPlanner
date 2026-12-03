@@ -5,7 +5,7 @@ import { estimateSessionMinutes } from './sessions.js';
 export { estimateSessionMinutes } from './sessions.js';
 import { SESSION_PHASES, SESSION_TYPES } from './phases.js';
 import { isCalendarDate } from './dates.js';
-import { EQUIPMENT, eligibleExercises, validSequenceDose } from './exerciseCatalog.js';
+import { EQUIPMENT, eligibleExercises } from './exerciseCatalog.js';
 
 export const MAX_DAILY_REQUIRED = 4;
 
@@ -20,7 +20,7 @@ export const DEFAULT_PLANNING_CONTEXT = {
 export function normalizePlanningContext(value = {}) {
   const dailyRequiredExerciseIds = [...new Set(
     (Array.isArray(value.dailyRequiredExerciseIds) ? value.dailyRequiredExerciseIds : [])
-      .filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id) && !['bf_A12', 'bf_A13'].includes(id)),
+      .filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id)),
   )].slice(0, MAX_DAILY_REQUIRED);
   return {
     targetRegions: selectedRegions(value.targetRegions, TARGET_REGIONS),
@@ -52,7 +52,7 @@ export function competitionDaysAway(competitionDate, currentDate) {
 }
 
 export function planningExercises(exercises, context) {
-  return Object.fromEntries(Object.entries(eligibleExercises(exercises, normalizePlanningContext(context))).filter(([id]) => !['bf_A12', 'bf_A13'].includes(id)));
+  return eligibleExercises(exercises, normalizePlanningContext(context));
 }
 
 export function validateGeneratedPlan(plan, exercises, dailyTime, { calendarDays = [1, 2, 3, 4, 5] } = {}) {
@@ -66,13 +66,11 @@ export function validateGeneratedPlan(plan, exercises, dailyTime, { calendarDays
       || !Array.isArray(day.routine) || day.routine.length > MAX_DAY_EXERCISES || new Set(day.routine).size !== day.routine.length
       || day.routine.some(id => typeof id !== 'string' || !Object.hasOwn(exercises, id))) throw new Error('INVALID_AI_PLAN');
     seen.add(day.day);
-    if (day.routine.filter(id => exercises[id]?.sequenceMinutes).length > 1) throw new Error('INVALID_AI_PRESCRIPTION');
     if (!SESSION_TYPES.includes(day.sessionType) || !['warmupNote', 'cooldownNote'].every(key => typeof day[key] === 'string' && day[key].trim())) throw new Error('INVALID_AI_SESSION');
     if (!Array.isArray(day.prescriptions) || day.prescriptions.length !== day.routine.length) throw new Error('INVALID_AI_PRESCRIPTION');
     const doses = new Set();
     let contacts = 0;
     for (const dose of day.prescriptions) {
-      if (dose && !validSequenceDose(dose.id, dose)) throw new Error('INVALID_AI_PRESCRIPTION');
       if (!dose || !day.routine.includes(dose.id) || doses.has(dose.id) || !Number.isInteger(dose.sets) || dose.sets < 1 || dose.sets > 5
         || !SESSION_PHASES.includes(dose.phase)
         || typeof dose.value !== 'string' || !/^\d+(?:[–-]\d+)?$/.test(dose.value)

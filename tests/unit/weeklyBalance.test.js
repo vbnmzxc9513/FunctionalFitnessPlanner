@@ -17,11 +17,11 @@ const analysis = (schedule, profile = context, exercises = catalog) => analyzeWe
 const byKey = (balance, kind, key) => balance[kind].find(row => row.key === key);
 const schedule = entries => entries.map(([day, ...routine]) => ({ day, routine, sessionType: routine.length ? 'training' : 'rest' }));
 
-test('weekly mobility counts distinct scheduled days, not movements, strength, breathing or jumps', () => {
-  const result = analysis(schedule([[1, 'bf_A06', 'bf_A11', 'bf_A06', 'bf_B11', 'bf_D09', 'bf_E02'], [2, 'bf_D09', 'bf_B10'], [3, 'bf_H12']]));
+test('weekly mobility counts distinct scheduled days, not movements, strength, control or jumps', () => {
+  const result = analysis(schedule([[1, 'bf_A06', 'bf_A10', 'bf_A06', 'bf_B11', 'bf_A07', 'bf_E02'], [2, 'bf_A07', 'bf_B10'], [3, 'bf_H12']]));
   assert.deepEqual(byKey(result, 'mobility', 'thoracic').days, [1, 3]);
   assert.equal(byKey(result, 'mobility', 'thoracic').count, 2);
-  assert.deepEqual(byKey(result, 'mobility', 'thoracic').byDay[1], ['bf_A06', 'bf_A11']);
+  assert.deepEqual(byKey(result, 'mobility', 'thoracic').byDay[1], ['bf_A06', 'bf_A10']);
   assert.equal(byKey(result, 'mobility', 'hip').count, 0);
   assert.equal(byKey(result, 'patterns', 'hinge').count, 1);
   assert.equal(byKey(result, 'patterns', 'core').count, 0);
@@ -51,7 +51,7 @@ test('missing coverage under restrictions or unknown information does not prescr
     assert.deepEqual(byKey(result, 'mobility', 'thoracic').days, []);
   }
   assert.equal(byKey(analysis([], { ...context, healthStatus: 'unknown' }), 'mobility', 'thoracic').status, 'information_missing');
-  const questionable = analysis(schedule([[1, 'bf_A11']]), { ...context, healthStatus: 'restricted', healthNotes: 'shoulder treatment' });
+  const questionable = analysis(schedule([[1, 'bf_A10']]), { ...context, healthStatus: 'restricted', healthNotes: 'shoulder treatment' });
   assert.equal(byKey(questionable, 'mobility', 'thoracic').status, 'check_conditions');
   assert.deepEqual(byKey(questionable, 'mobility', 'thoracic').unavailableDays, [1]);
 });
@@ -141,7 +141,7 @@ test('rotation never uses disabled/no-equipment thoracic moves, is deterministic
 test('prompt takes a weekly view without promising a perfect balance and locale keys match', () => {
   const prompt = buildPlanningPrompt({ availableExercises: {}, context, currentDate: options.currentDate, currentWeek: options.currentWeek });
   assert.match(prompt, /一週覆蓋與目的性重複/);
-  assert.match(prompt, /90\/90呼吸不算胸椎拉伸/);
+  assert.match(prompt, /肌力、跳躍不算胸椎拉伸，滾筒不算拉伸/);
   assert.match(prompt, /不能宣稱課表已完美平衡/);
   assert.deepEqual(Object.keys(WEEKLY_BALANCE_TEXT.zh).sort(), Object.keys(WEEKLY_BALANCE_TEXT.en).sort());
   for (const key of [...MOBILITY_REGIONS, ...TRAINING_PATTERNS]) assert.notEqual(weeklyBalanceText('en', key), key);

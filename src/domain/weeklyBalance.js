@@ -8,18 +8,18 @@ export const TRAINING_PATTERNS = ['squat_lunge', 'hinge', 'push', 'pull', 'core'
 const CURATED_CODES = Object.fromEntries(Object.entries(catalogExercises()).map(([id, exercise]) => [id, exercise.catalogCode]));
 const CLEAN_NOTES = /^(?:無|沒有|沒有疼痛|沒有受傷|正常|none|no pain|no injuries|no restrictions)[。.!\s]*$/i;
 const MOBILITY_CODES = {
-  hip: ['A03', 'A04', 'A05', 'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'H03', 'H04', 'H05', 'H06'],
-  ankle: ['A02', 'A12', 'A13', 'A19', 'H01', 'H02'],
-  thoracic: ['A06', 'A10', 'A11', 'A12', 'A13', 'A17', 'H12'],
-  shoulder: ['A09', 'A12', 'A13', 'H07'],
+  hip: ['A15', 'A16', 'A17', 'H03', 'H04', 'H05', 'H06'],
+  ankle: ['A02', 'A19', 'H01', 'H02'],
+  thoracic: ['A06', 'A10', 'A17', 'H12'],
+  shoulder: ['H07'],
 };
 const PATTERN_CODES = {
   squat_lunge: ['E11', 'B01', 'B02', 'B10', 'B12', 'B18'],
-  hinge: ['B19', 'B03', 'B04', 'B05', 'B06', 'B11'],
+  hinge: ['B19', 'B04', 'B05', 'B06', 'B11'],
   push: ['C17', 'E11', 'C02', 'C03', 'C11', 'C15'],
   pull: ['C01', 'C04', 'C06', 'C10', 'C14', 'C16'],
-  core: ['E11', 'E12', 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'C16'],
-  footwork_reaction: ['E12', 'F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'G01', 'G02', 'G03', 'G04', 'G05', 'G06', 'G07', 'G08', 'I02'],
+  core: ['E11', 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'C16'],
+  footwork_reaction: ['F01', 'F02', 'F03', 'F04', 'F05', 'F06', 'G01', 'G02', 'G06', 'G08', 'I02'],
 };
 const LEGACY = {
   thoracic: { mobility: ['thoracic'], patterns: [] },

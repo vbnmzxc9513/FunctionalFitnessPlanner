@@ -1,6 +1,6 @@
 import { MAX_DAY_EXERCISES, LEGACY_MAX_DAY_EXERCISES } from './plannerLimits.js';
 import { PUBLIC_APP_LOCATION } from './publicOrigin.js';
-import { catalogExercises as loadCatalog, validSequenceDose } from './exerciseCatalog.js';
+import { catalogExercises as loadCatalog } from './exerciseCatalog.js';
 import { exercisePhase, SESSION_PHASES } from './phases.js';
 import { prescription } from './training.js';
 
@@ -40,7 +40,6 @@ export function validateSharePayload(payload) {
       || seen.has(item.id) || phase < lastPhase || phase < 0) fail();
     seen.add(item.id); lastPhase = phase;
     const dose = validateDose(Object.fromEntries(DOSE_FIELDS.map(key => [key, item[key]])));
-    if (!validSequenceDose(item.id, item)) fail();
     const exercise = catalogExercises[item.id];
     if (['power', 'footwork', 'reaction'].includes(exercise.category) && item.phase !== 'skill') fail();
     if (exercise.jumpContacts) {
@@ -52,7 +51,6 @@ export function validateSharePayload(payload) {
     return { id: item.id, phase: item.phase, ...dose, ...(preparation ? { preparation } : {}) };
   });
   if (contacts > 24 || contacts > 0 && items.some(item => catalogExercises[item.id].catalogCode === 'I04')) fail();
-  if (items.filter(item => catalogExercises[item.id].sequenceMinutes).length > 1) fail();
   return { v: payload.v, items };
 }
 

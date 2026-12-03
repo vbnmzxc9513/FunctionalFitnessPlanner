@@ -75,7 +75,7 @@ try {
     assert.equal((await snapshot())[0].routine.length, 0, 'Detail expansion must not mutate the draft');
     await click('dialog [data-testid="combo-detail-daily-warmup"]');
     await click('dialog [data-testid="combo-add-daily-warmup"]');
-    await click('dialog [data-testid="combo-add-foot-arch-control"]');
+    await click('dialog [data-testid="combo-add-badminton-lower-base"]');
     assert.equal((await snapshot())[0].routine.length, 11, 'Two combos compose a day without padding');
     await click('[data-testid="combo-panel-done"]');
     assert.equal(await page.$$eval('[data-testid="manual-day-overview"], [data-testid^="manual-add-warmup"], [data-testid="manual-common-workouts"]', els => els.length), 0, 'Retired phase/source entries absent');
@@ -84,14 +84,14 @@ try {
     await capture('day-content');
     step = `${width}/${lang}: single exercise search`;
     await click('[data-testid="manual-add-content"]'); await clickText(lang === 'zh' ? '單一動作' : 'Single exercises');
-    await page.type('[data-testid="combo-search"]', lang === 'zh' ? '前鋸肌' : 'serratus');
-    await click('[data-testid="single-add-bf_C12"]');
-    assert.ok((await snapshot())[0].routine.includes('bf_C12'), 'Single movement really enters draft');
-    assert.equal(await page.$eval('[data-testid="combo-search"]', e => e.value), lang === 'zh' ? '前鋸肌' : 'serratus', 'Search remains after adding');
+    await page.type('[data-testid="combo-search"]', lang === 'zh' ? '鳥狗' : 'Bird dog');
+    await click('[data-testid="single-add-bf_D03"]');
+    assert.ok((await snapshot())[0].routine.includes('bf_D03'), 'Single movement really enters draft');
+    assert.equal(await page.$eval('[data-testid="combo-search"]', e => e.value), lang === 'zh' ? '鳥狗' : 'Bird dog', 'Search remains after adding');
     await click('[data-testid="combo-panel-done"]');
     step = `${width}/${lang}: arbitrary three-movement save and immediate reuse`;
     await click('.manual-more > summary'); await click('[data-testid="manual-save-day"]');
-    const chosen = ['bf_A10', 'bf_A15', 'bf_B13'];
+    const chosen = ['bf_A10', 'bf_A15', 'bf_B01'];
     for (const dose of (await snapshot())[0].prescriptions) if (!chosen.includes(dose.id)) await click(`[data-testid="save-workout-exercise-${dose.id}"]`);
     const savedName = `${lang === 'zh' ? '我的三個動作' : 'My three moves'} ${width}`;
     await page.type('[data-testid="save-workout-name"]', savedName); await capture('save-selection');

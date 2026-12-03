@@ -126,8 +126,8 @@ test('account metadata and content updates preserve name reservations and reject
   const saved = await repository.create({ name: 'Account template', snapshot: empty, scope: 'selection', tags: ['hip'] });
   await repository.setPinned(saved.id, true, 1);
   await repository.markUsed(saved.id, 2);
-  const updated = await repository.update(saved.id, { snapshot: createWorkoutSnapshot({ routine: ['bf_A13'] }), tags: ['mobility'] }, 3);
-  assert.equal(updated.snapshot.routine[0], 'bf_A13'); assert.equal(updated.pinned, true); assert.equal(updated.scope, 'selection'); assert.ok(updated.lastUsedAt > 0);
+  const updated = await repository.update(saved.id, { snapshot: createWorkoutSnapshot({ routine: ['bf_A16'] }), tags: ['mobility'] }, 3);
+  assert.equal(updated.snapshot.routine[0], 'bf_A16'); assert.equal(updated.pinned, true); assert.equal(updated.scope, 'selection'); assert.ok(updated.lastUsedAt > 0);
   assert.equal(data.documents.size, 2);
   data.login({ uid: 'b' });
   await assert.rejects(repository.setPinned(saved.id, false, 4), /WORKOUT_AUTH_CHANGED/);

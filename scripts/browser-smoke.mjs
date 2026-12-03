@@ -73,7 +73,7 @@ try {
           const opening = completeOpening ? dailyWarmupPrescriptions() : [{ id: 'bf_A02', sets: 1, value: '4', unit: 'reps', restSeconds: 0, perSide: true, phase: 'warmup' }];
           const doses = [...opening,
             { id: 'bf_B01', sets: 1, value: '6', unit: 'reps', restSeconds: 90, perSide: true, phase: 'strength', preparation: { sets: 1, value: '4', unit: 'reps', restSeconds: 30, perSide: true, instruction: 'Use bodyweight first.' } },
-            { id: 'bf_D09', sets: 1, value: '4', unit: 'breaths', restSeconds: 0, perSide: false, phase: 'cooldown' },
+            { id: 'bf_H04', sets: 1, value: '20', unit: 'seconds', restSeconds: 0, perSide: true, phase: 'cooldown' },
           ];
           const plan = { conclusion: 'Mock recovery plan', schedule: [1, 2, 3, 4, 5].map(day => ({ day, name: 'Day', theme: 'Recovery', concept: 'Keep control', coachAdvice: 'Check next-day response', sessionType: day === 2 ? 'training' : 'rest', warmupNote: day === 2 ? 'Follow the listed independent warmup, then prepare the split squat.' : 'Rest today.', cooldownNote: day === 2 ? 'Finish with gentle breathing.' : 'No extra cool-down needed.', routine: day === 2 ? doses.map(dose => dose.id) : [], prescriptions: day === 2 ? doses : [] })) };
           request.respond({ status: 200, headers, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(plan) }] } }] }) });
@@ -214,28 +214,28 @@ try {
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('button')].find(element => window.__smokeVisible(element) && element.innerText.trim().replace(/\s+/g, ' ') === '太簡單 需增量')?.getAttribute('aria-pressed')), 'false');
 
     await library(); await click('暖身');
-    await fill('input[aria-label="搜尋動作或編號"]', '90/90'); await openDetails('更多篩選');
-    await select('select[aria-label="依訓練分類篩選"]', 'core');
+    await fill('input[aria-label="搜尋動作或編號"]', 'A16'); await openDetails('更多篩選');
+    await select('select[aria-label="依訓練分類篩選"]', 'warmup');
     assert.equal(await visibleCount('article[data-testid^="library-exercise-"]'), 1, `${layout} combines purpose, category and search`);
-    const breathingArticle = '[data-testid="library-exercise-bf_D09"]';
-    await visibleElement(breathingArticle); assert.equal(await visibleCount('button[role="switch"]'), 0, `${layout} management starts collapsed`);
-    await clickSelector('[data-testid="favorite-bf_D09"]');
-    await page.waitForFunction(css => document.querySelector(css)?.innerText.includes('常用用途：暖身'), {}, breathingArticle);
+    const warmupArticle = '[data-testid="library-exercise-bf_A16"]';
+    await visibleElement(warmupArticle); assert.equal(await visibleCount('button[role="switch"]'), 0, `${layout} management starts collapsed`);
+    await clickSelector('[data-testid="favorite-bf_A16"]');
+    await page.waitForFunction(css => document.querySelector(css)?.innerText.includes('常用用途：暖身'), {}, warmupArticle);
     await openDetails('整理常用用途');
-    const groupLabel = await visibleElement(`${breathingArticle} label`, '收操'); const checkbox = await groupLabel.$('input');
+    const groupLabel = await visibleElement(`${warmupArticle} label`, '收操'); const checkbox = await groupLabel.$('input');
     await clickElement(checkbox); await groupLabel.dispose();
-    await page.waitForFunction(css => document.querySelector(css)?.innerText.includes('暖身 · 收操'), {}, breathingArticle);
-    await click('我的常用'); await click('收操'); await visibleElement(breathingArticle);
+    await page.waitForFunction(css => document.querySelector(css)?.innerText.includes('暖身 · 收操'), {}, warmupArticle);
+    await click('我的常用'); await click('收操'); await visibleElement(warmupArticle);
     await click('管理動作');
-    const breathingName = EXERCISES_I18N.zh.bf_D09.name;
-    const activeSwitch = `button[role="switch"][aria-label=${JSON.stringify(breathingName)}]`;
+    const warmupName = EXERCISES_I18N.zh.bf_A16.name;
+    const activeSwitch = `button[role="switch"][aria-label=${JSON.stringify(warmupName)}]`;
     assert.equal(await read(activeSwitch, element => element.getAttribute('aria-checked')), 'true', `${layout} favorites do not disable planning eligibility`);
     await clickSelector(activeSwitch); await page.waitForFunction(css => document.querySelector(css)?.getAttribute('aria-checked') === 'false', {}, activeSwitch);
-    await visibleElement(breathingArticle); assert.ok(await read(breathingArticle, element => element.innerText.includes('暖身 · 收操')), `${layout} disabling preserves favorite groups`);
+    await visibleElement(warmupArticle); assert.ok(await read(warmupArticle, element => element.innerText.includes('暖身 · 收操')), `${layout} disabling preserves favorite groups`);
     await clickSelector(activeSwitch); await page.waitForFunction(css => document.querySelector(css)?.getAttribute('aria-checked') === 'true', {}, activeSwitch);
     await click('完成管理');
-    await page.reload({ waitUntil: 'networkidle2' }); await library(); await click('我的常用'); await click('暖身'); await visibleElement(breathingArticle);
-    await click('收操'); await visibleElement(breathingArticle);
+    await page.reload({ waitUntil: 'networkidle2' }); await library(); await click('我的常用'); await click('暖身'); await visibleElement(warmupArticle);
+    await click('收操'); await visibleElement(warmupArticle);
 
     await click('設定'); await openDetails('進階：AI 教練自備金鑰');
     await fill('input[type="password"]', 'mock-test-only'); await click(TRANSLATIONS.zh.settingsSaveBtn);
@@ -261,7 +261,7 @@ try {
     await openDetails(TRANSLATIONS.zh.aiConclusionTitle); await waitText('Mock recovery plan');
     await clickSelector('[data-testid="weekly-plan-preview"] [data-testid="week-role-1"]');
     const protectedPreview = await read('[data-testid="preview-day-detail"]', element => element.innerText);
-    assert.ok(protectedPreview.includes(EXERCISES_I18N.zh.bf_A13.name), `${layout} preview displays the preserved historical Monday`);
+    assert.ok(protectedPreview.includes(EXERCISES_I18N.zh.bf_A02.name), `${layout} preview displays the preserved historical Monday`);
     assert.ok(!protectedPreview.includes(EXERCISES_I18N.zh.bf_A16.name), `${layout} protected preview does not display proposed replacement warmup`);
     const currentWeek = getWeekString(), mondayDate = dateForWeekDay(currentWeek, 1), trainingDate = dateForWeekDay(currentWeek, 2);
     const nativeRange = { from: mondayDate, to: dateForWeekDay(currentWeek, 5) };
@@ -290,7 +290,7 @@ try {
     await clickSelector('[data-testid="exercise-open-bf_B01"]');
     await visibleElement('dialog[open]'); await waitText('1 組 × 6 次'); await waitText('1 組 × 4 次'); await waitText('Use bodyweight first.');
     await closeExerciseDetails(page);
-    await clickSelector('[data-testid="exercise-open-bf_D09"]'); await waitText('Finish with gentle breathing.'); await closeExerciseDetails(page);
+    await clickSelector('[data-testid="exercise-open-bf_H04"]'); await waitText('Finish with gentle breathing.'); await closeExerciseDetails(page);
     // Today follows the real weekday, while the protected completion belongs to
     // Monday. Reopen that exact date; its period preview is intentionally read-only,
     // so verify completion against the reloaded cloud fact rather than a Today toggle.

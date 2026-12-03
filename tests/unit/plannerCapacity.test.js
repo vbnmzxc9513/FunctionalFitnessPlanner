@@ -16,8 +16,8 @@ test('24 independent exercise snapshots preserve every phase, dose and preparati
   assert.deepEqual(readWorkoutPayload(workoutPayload(snapshot)), snapshot);
   assert.throws(() => readWorkoutPayload(JSON.stringify({ ...snapshot, v: 1 })), /INVALID_SAVED_WORKOUT/);
   assert.throws(() => createWorkoutSnapshot({ ...day, routine: [...day.routine, 'bf_C03'] }), /INVALID_SAVED_WORKOUT/);
-  const legacy = createWorkoutSnapshot({ routine: ['bf_A13'] }); legacy.v = 1;
-  assert.equal(readWorkoutPayload(JSON.stringify(legacy)).routine[0], 'bf_A13');
+  const legacy = createWorkoutSnapshot({ routine: ['bf_A16'] }); legacy.v = 1;
+  assert.equal(readWorkoutPayload(JSON.stringify(legacy)).routine[0], 'bf_A16');
   const record = readSavedWorkout('legacy', { v: 1, name: 'Old', payload: JSON.stringify(legacy), revision: 1, createdAt: 0, updatedAt: 0 });
   assert.equal(record.scope, 'day'); assert.deepEqual(record.tags, []); assert.equal(record.pinned, false); assert.equal(record.lastUsedAt, null);
 });
@@ -28,9 +28,9 @@ test('new workout/program payloads explicitly use v3, legacy hash payloads remai
   assert.deepEqual(shareDay(decodeSharePayload(encodeSharePayload(workout))).routine, day.routine);
   const plan = createPlanPayload([day], { name: 'Fourteen' });
   assert.deepEqual(decodePlanPayload(encodePlanPayload(plan)), plan);
-  const legacy = createSharePayload({ routine: ['bf_A13'] }); legacy.v = 1;
+  const legacy = createSharePayload({ routine: ['bf_A16'] }); legacy.v = 1;
   assert.deepEqual(decodeSharePayload(encodeSharePayload(legacy)), legacy);
-  const oldPlan = { ...createPlanPayload([{ routine: ['bf_A13'] }], { name: 'Old program' }), v: 2 };
+  const oldPlan = { ...createPlanPayload([{ routine: ['bf_A16'] }], { name: 'Old program' }), v: 2 };
   assert.deepEqual(decodePlanPayload(encodePlanPayload(oldPlan)), oldPlan);
   const max = createPlanPayload(Array.from({ length: 28 }, (_, offset) => ({ ...largePlannerDay(), date: undefined, offset })), { name: 'Too long embedded' });
   assert.throws(() => encodePlanPayload(max), /PLAN_SHARE_TOO_LONG/);

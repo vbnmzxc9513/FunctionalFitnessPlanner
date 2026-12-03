@@ -19,7 +19,7 @@ const advice = (logs = history(), overrides = {}, dose = planned, move = exercis
 const doseFor = (catalog, id, phase) => ({ id, ...catalog[id].prescription, phase });
 function dayFixture() {
   const catalog = catalogExercises();
-  const prescriptions = [doseFor(catalog, 'bf_A01', 'warmup'), { ...doseFor(catalog, 'bf_B01', 'strength'), sets: 4, preparation: { sets: 1, value: '4', unit: 'reps', restSeconds: 30, perSide: true, instruction: 'Bodyweight first' } }, doseFor(catalog, 'bf_B07', 'accessory'), doseFor(catalog, 'bf_D09', 'cooldown')];
+  const prescriptions = [doseFor(catalog, 'bf_A01', 'warmup'), { ...doseFor(catalog, 'bf_B01', 'strength'), sets: 4, preparation: { sets: 1, value: '4', unit: 'reps', restSeconds: 30, perSide: true, instruction: 'Bodyweight first' } }, doseFor(catalog, 'bf_B07', 'accessory'), doseFor(catalog, 'bf_H04', 'cooldown')];
   return { catalog, day: { day: 1, name: 'Monday', routine: prescriptions.map(item => item.id), prescriptions,
     sessionType: 'training', warmupNote: 'Prepare main movement', cooldownNote: 'Breathe gently', coachAdvice: 'Quality first' } };
 }
@@ -160,7 +160,7 @@ test('hard court day removes extra unfinished jumping, recovery/rest add nothing
   const recovery = adaptDayForReadiness(day, { action: 'recover', reasonCodes: ['high_recovery_need'] }, {}, catalog);
   assert.equal(recovery.routine.includes('bf_B01'), false);
   assert.equal(recovery.routine.includes('bf_E02'), false);
-  assert.equal(recovery.routine.includes('bf_D09'), true);
+  assert.equal(recovery.routine.includes('bf_H04'), true);
   assert.equal(recovery.sessionType, 'recovery');
   const stopped = adaptDayForReadiness(day, { action: 'rest', reasonCodes: ['red_flags'] }, { [exerciseKey(1, 'bf_B01')]: true }, catalog);
   assert.deepEqual(stopped.routine, ['bf_B01']);
@@ -217,13 +217,13 @@ test('bodyweight evidence requires the same explicit variation, depth/support/te
   assert.deepEqual(advice(comparable).reasonCodes, ['incomparable_resistance']);
 });
 
-test('recovery can retain an existing easy walk and visual prediction without adding a new activity', () => {
+test('recovery can retain an existing easy walk and hamstring stretch without adding a new activity', () => {
   const { catalog, day } = dayFixture();
-  for (const id of ['bf_I01', 'bf_G07']) { day.routine.push(id); day.prescriptions.push(doseFor(catalog, id, 'skill')); }
+  for (const id of ['bf_I01', 'bf_H05']) { day.routine.push(id); day.prescriptions.push(doseFor(catalog, id, 'recovery')); }
   const recovered = adaptDayForReadiness(day, { action: 'recover', reasonCodes: ['high_recovery_need'] }, {}, catalog);
   assert.equal(recovered.routine.includes('bf_I01'), true);
-  assert.equal(recovered.routine.includes('bf_G07'), true);
+  assert.equal(recovered.routine.includes('bf_H05'), true);
   assert.ok(recovered.routine.every(id => day.routine.includes(id)));
   const hardCourt = adaptDayForReadiness(day, { action: 'reduce', reasonCodes: ['today_hard_court'] }, {}, catalog);
-  assert.equal(hardCourt.routine.includes('bf_G07'), true);
+  assert.equal(hardCourt.routine.includes('bf_H05'), true);
 });

@@ -103,21 +103,21 @@ test('adjusted preview restores and binds a completed strength slot after unfini
   assert.equal(normalizePromotionDraft(unprovenDay, week), null);
 });
 
-test('recovery preview proof keeps existing low-load walking and video prediction without adding IDs', async () => {
+test('recovery preview proof keeps existing low-load walking and hamstring stretch without adding IDs', async () => {
   const { adaptDayForReadiness } = await import('../../src/domain/coaching.js');
   const week = '2020-W42'; const exercises = catalogExercises('zh');
-  const profile = { context: { healthStatus: 'unrestricted', equipment: ['screen'] }, time: '60', focus: 'strength', goal: '' };
+  const profile = { context: { healthStatus: 'unrestricted', equipment: [] }, time: '60', focus: 'strength', goal: '' };
   const baselinePlan = { ...generateTemplatePlan(exercises, profile.context, profile.time, 'zh', { currentDate: '2020-10-14', currentWeek: week }), source: 'template', language: 'zh' };
   const original = baselinePlan.schedule.find(day => day.sessionType === 'training');
   const warmup = original.prescriptions.find(dose => dose.phase === 'warmup');
   const strength = original.prescriptions.find(dose => dose.phase === 'strength');
-  original.prescriptions = [warmup, { id: 'bf_G07', ...exercises.bf_G07.prescription, phase: 'skill' }, strength,
-    { id: 'bf_I01', ...exercises.bf_I01.prescription, phase: 'recovery' }, { id: 'bf_D09', ...exercises.bf_D09.prescription, phase: 'cooldown' }];
+  original.prescriptions = [warmup, strength, { id: 'bf_H05', ...exercises.bf_H05.prescription, phase: 'accessory' },
+    { id: 'bf_I01', ...exercises.bf_I01.prescription, phase: 'recovery' }, { id: 'bf_H04', ...exercises.bf_H04.prescription, phase: 'cooldown' }];
   original.routine = original.prescriptions.map(dose => dose.id);
   const adapted = adaptDayForReadiness(original, { action: 'recover', reasonCodes: ['high_recovery_need'] }, {}, exercises, 'zh');
-  assert.ok(adapted.routine.includes('bf_G07'));
+  assert.ok(adapted.routine.includes('bf_H05'));
   assert.ok(adapted.routine.includes('bf_I01'));
-  assert.equal(adapted.prescriptions.find(dose => dose.id === 'bf_G07').phase, 'recovery');
+  assert.equal(adapted.prescriptions.find(dose => dose.id === 'bf_H05').phase, 'recovery');
   const draft = { week, baselinePlan, plan: { ...baselinePlan, schedule: baselinePlan.schedule.map(day => day.day === original.day ? adapted : day) },
     profile, completed: {}, adjustment: { days: [original.day], completed: {} } };
   assert.ok(normalizePromotionDraft(JSON.parse(JSON.stringify(draft)), week));

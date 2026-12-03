@@ -59,14 +59,12 @@ test('court/fatigue retain the eight while unfamiliar taper does not acquire the
   assert.doesNotThrow(() => validateNewAIPlan(make(familiar), exercises, 35, { ...options, context: familiar }));
 });
 
-test('new AI rejects legacy sequences and aerobic warmups while generic historical validation remains compatible', () => {
+test('new AI rejects aerobic warmups while generic historical validation remains compatible', () => {
   const blank = make({ ...context, healthStatus: 'unknown' });
-  for (const [id, expected] of [['bf_A13', /AI_LEGACY_WARMUP/], ['bf_A12', /AI_LEGACY_WARMUP/], ['bf_A01', /AI_AEROBIC_WARMUP/]]) {
-    for (const phase of ['warmup', 'recovery']) {
-      const old = structuredClone(blank); const day = old.schedule[0];
-      day.routine = [id]; day.prescriptions = [{ id, ...exercises[id].prescription, phase }]; day.sessionType = 'recovery';
-      assert.doesNotThrow(() => validateGeneratedPlan(old, exercises, 35));
-      assert.throws(() => validateNewAIPlan(old, exercises, 35, { ...options, context: { ...context, healthStatus: 'restricted' } }), expected);
-    }
+  for (const phase of ['warmup', 'recovery']) {
+    const old = structuredClone(blank); const day = old.schedule[0];
+    day.routine = ['bf_A01']; day.prescriptions = [{ id: 'bf_A01', ...exercises.bf_A01.prescription, phase }]; day.sessionType = 'recovery';
+    assert.doesNotThrow(() => validateGeneratedPlan(old, exercises, 35));
+    assert.throws(() => validateNewAIPlan(old, exercises, 35, { ...options, context: { ...context, healthStatus: 'restricted' } }), /AI_AEROBIC_WARMUP/);
   }
 });
