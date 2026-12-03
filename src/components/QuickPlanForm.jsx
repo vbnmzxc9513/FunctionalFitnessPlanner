@@ -18,7 +18,6 @@ import {
 import WeeklyExerciseChoices from './WeeklyExerciseChoices.jsx';
 import { enumeratePeriodDates, normalizePlanningRange } from '../domain/periodPlanning.js';
 import {
-  BASIC_TARGET_REGIONS,
   MAX_TARGET_REGIONS,
   QUICK_TARGET_REGIONS,
   SORENESS_REGIONS,
@@ -196,21 +195,21 @@ export default function QuickPlanForm({
 
   const bodyMood = deriveBodyMood(context);
 
-  const detailedSelectedCount = targetRegions.filter(
-    region => !QUICK_TARGET_REGIONS.includes(region),
-  ).length;
-
   const extraTargetGroups = useMemo(() => {
     const quickSet = new Set(QUICK_TARGET_REGIONS);
     const upperExtra = TARGET_GROUPS.find(g => g.key === 'upper')?.regions.filter(r => !quickSet.has(r)) || [];
     const lowerExtra = TARGET_GROUPS.find(g => g.key === 'lower')?.regions.filter(r => !quickSet.has(r)) || [];
-    const broadExtra = BASIC_TARGET_REGIONS.filter(r => !quickSet.has(r));
     return [
       { key: 'upper', title: t('targetGroup_upper'), regions: upperExtra },
       { key: 'lower', title: t('targetGroup_lower'), regions: lowerExtra },
-      { key: 'broad', title: en ? 'Overall & stamina' : '整體肌群與體能', regions: broadExtra },
     ].filter(group => group.regions.length > 0);
-  }, [en, t]);
+  }, [t]);
+
+  const extraTargetSet = useMemo(
+    () => new Set(extraTargetGroups.flatMap(group => group.regions)),
+    [extraTargetGroups],
+  );
+  const detailedSelectedCount = targetRegions.filter(region => extraTargetSet.has(region)).length;
 
   const advancedChips = useMemo(
     () => summarizeAdvancedSettings({

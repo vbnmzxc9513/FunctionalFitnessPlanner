@@ -12,7 +12,7 @@ export const MAX_TARGET_REGIONS = TARGET_REGIONS.length;
 // Popular body-part & athletic targets surfaced directly in QuickPlanForm.
 export const QUICK_TARGET_REGIONS = [
   'chest', 'back', 'shoulder', 'arms', 'core',
-  'glutes', 'quadriceps', 'hamstrings', 'calves', 'power',
+  'glutes', 'quadriceps', 'hamstrings', 'calves', 'power', 'conditioning',
 ];
 
 // Legacy Firestore rules allowlist for weeklyIntent.targetRegions (size <= 4) so
