@@ -1,6 +1,15 @@
 name: Deploy Firebase Functions & Rules
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'functions/**'
+      - 'src/data/badmintonExercises.json'
+      - 'src/data/quickWorkouts.json'
+      - 'src/domain/**'
   workflow_dispatch:
     inputs:
       target:
@@ -35,28 +44,64 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Validate required GitHub Secret
+      - name: Check Firebase credentials and resolve deploy target
+        id: plan
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_SYNC_SECRET: ${{ inputs.sync_gemini_secret }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Missing GitHub Secret FIREBASE_SERVICE_ACCOUNT. See docs/ai-member-setup.md to add your Firebase Service Account JSON."
-            exit 1
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::Missing GitHub Secret FIREBASE_SERVICE_ACCOUNT. See docs/ai-member-setup.md to add your Firebase Service Account JSON."
+              exit 1
+            fi
+            echo "::warning::GitHub Secret FIREBASE_SERVICE_ACCOUNT is not set yet; skipping automatic Firebase deploy. See docs/ai-member-setup.md."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "target=${INPUT_TARGET:-member_ai_and_rules}" >> "$GITHUB_OUTPUT"
+            echo "sync_secret=${INPUT_SYNC_SECRET:-true}" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch target=${INPUT_TARGET:-member_ai_and_rules}, sync_secret=${INPUT_SYNC_SECRET:-true}"
+            exit 0
+          fi
+
+          # Automatic push deploy: deploy rules_only if only Firestore rules/indexes changed.
+          CHANGED=$(git diff --name-only "$BEFORE_SHA" "$CURRENT_SHA" 2>/dev/null || echo "")
+          echo "Changed files:"
+          echo "$CHANGED"
+          if [ -n "$CHANGED" ] && ! echo "$CHANGED" | grep -qvE '^firestore\.(rules|indexes\.json)$'; then
+            echo "target=rules_only" >> "$GITHUB_OUTPUT"
+          else
+            echo "target=member_ai_and_rules" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sync_secret=false" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node.js
+        if: steps.plan.outputs.should_deploy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
           cache: npm
 
       - name: Install root and Functions dependencies
+        if: steps.plan.outputs.should_deploy == 'true'
         run: |
           npm ci
           npm ci --prefix functions
 
       - name: Build and verify Cloud Functions bundle
+        if: steps.plan.outputs.should_deploy == 'true'
         env:
           GCLOUD_PROJECT: ${{ env.FIREBASE_PROJECT_ID }}
         run: |
@@ -69,9 +114,10 @@ jobs:
               if (!names.includes(required)) throw new Error('Missing export: ' + required);
             }
           "
-          node --test tests/unit/aiMemberPeriod.test.js tests/unit/aiMemberCoach.test.js
+          node --test tests/unit/aiMemberPeriod.test.js tests/unit/aiMemberCoach.test.js tests/unit/firestoreRulesCatalog.test.js
 
       - name: Prepare Service Account credentials
+        if: steps.plan.outputs.should_deploy == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -89,7 +135,7 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$SA_PATH" >> "$GITHUB_ENV"
 
       - name: Sync Gemini API Key to Firebase Secret Manager (optional)
-        if: ${{ inputs.sync_gemini_secret }}
+        if: steps.plan.outputs.should_deploy == 'true' && steps.plan.outputs.sync_secret == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -104,8 +150,9 @@ jobs:
           echo "Updated Firebase Secret Manager secret FITNESS_TRIAL_GEMINI_KEY."
 
       - name: Deploy Firebase targets
+        if: steps.plan.outputs.should_deploy == 'true'
         env:
-          DEPLOY_TARGET: ${{ inputs.target }}
+          DEPLOY_TARGET: ${{ steps.plan.outputs.target }}
         run: |
           case "$DEPLOY_TARGET" in
             rules_only)

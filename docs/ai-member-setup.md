@@ -25,12 +25,14 @@ Cloud Functions v2 與 Secret Manager 需要 Firebase Blaze 方案（按量計�
 1. **`FIREBASE_SERVICE_ACCOUNT`**：貼上剛剛下載的 Service Account `.json` 檔案**完整內容**。
 2. **`GEMINI_API_KEY`**：貼上你的 Google AI Studio Gemini API Key（會由 Workflow 安全寫入 Firebase Secret Manager `FITNESS_TRIAL_GEMINI_KEY`，不會印在日誌也不會進前端）。
 
-#### A-3. 一鍵執行部署
-1. 前往 GitHub Repo → **Actions** → 左側選擇 **「Deploy Firebase Functions & Rules」**。
-2. 點右上角 **「Run workflow」**：
-   - `target` 保持預設 `member_ai_and_rules`（部署 `firestore:rules`、`requestMemberAiPeriodChunk`、`requestMemberAiCoachReply`）。
-   - `sync_gemini_secret` 保持勾選 `true`（將 `GEMINI_API_KEY` 同步寫入 Secret Manager）。
-3. 等待約 2–3 分鐘變成綠勾，即完成部署！以後每次改完後端或更換 API Key，都只要回來點一次 **Run workflow**。
+#### A-3. 自動部署與手動觸發
+- **自動部署**：設定完成後，之後每次推送到 `main` 且改動到 `firestore.rules`、`firestore.indexes.json`、`functions/**` 或共用的 `src/data/`、`src/domain/` 時，GitHub Actions 會自動部署（只改規則時只部署 `firestore:rules`；改動函式或共用資料時會連同會員 Cloud Functions 一起部署）。
+- **首次或更換金鑰時手動觸發**：
+  1. 前往 GitHub Repo → **Actions** → 左側選擇 **「Deploy Firebase Functions & Rules」**。
+  2. 點右上角 **「Run workflow」**：
+     - `target` 保持預設 `member_ai_and_rules`（部署 `firestore:rules`、`requestMemberAiPeriodChunk`、`requestMemberAiCoachReply`）。
+     - `sync_gemini_secret` 保持勾選 `true`（將 `GEMINI_API_KEY` 同步寫入 Secret Manager）。
+  3. 等待約 2–3 分鐘變成綠勾，即完成部署！
 
 ---
 
