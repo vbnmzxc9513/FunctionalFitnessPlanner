@@ -4,8 +4,6 @@ import {
   ArrowRightLeft,
   CalendarPlus,
   Check,
-  Crown,
-  KeyRound,
   Loader2,
   Send,
   Sparkles,
@@ -13,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import AiAuthBar from './AiAuthBar.jsx';
 import { useBackNavigation } from '../hooks/useBackNavigation.js';
 import {
   MAX_USER_MESSAGE_CHARS,
@@ -23,16 +22,12 @@ import {
   parseCoachActionSuggestions,
   stripStreamingSwapTags,
 } from '../domain/aiCoachChat.js';
+import { DEFAULT_AI_MODELS, formatAiError } from '../domain/aiErrors.js';
 import { normalizePlanningContext, planningExercises } from '../domain/planning.js';
 import { streamCoachReply } from '../services/gemini.js';
 import { requestMemberAiCoachReply } from '../services/aiMembership.js';
 import { writeStorage } from '../domain/storage.js';
 import './ai-coach.css';
-
-const DEFAULT_AI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-];
 
 const FALLBACK_COACH_MODEL = 'gemini-2.5-flash';
 const NON_FALLBACK_MEMBER_ERRORS = new Set([
@@ -70,64 +65,6 @@ function saveCoachHistory(storageKey, messages) {
   } catch {
     /* ignore sessionStorage failures in private or restricted browsers */
   }
-}
-
-function coachErrorMessage(code, lang) {
-  const en = lang === 'en';
-  if (code === 'API_KEY_MISSING') {
-    return en
-      ? 'Paste your Google API Key above (or sign in with an active member account) to chat with the AI Coach.'
-      : '請先在上方貼上你的 Google API Key（或使用具會員權限的 Google 帳號登入），再開始與 AI 教練對話。';
-  }
-  if (code === 'API_KEY_INVALID') {
-    return en
-      ? 'Your Google API Key was rejected. Please check the key and try again.'
-      : 'Google API Key 驗證失敗，請確認金鑰是否正確後再試一次。';
-  }
-  if (code === 'RATE_LIMITED') {
-    return en
-      ? 'Google API rate limit reached (429). Please wait a moment and try again.'
-      : '已達 Google API 頻率上限（429），請稍候片刻再重試。';
-  }
-  if (code === 'AI_MEMBER_NOT_ACTIVE') {
-    return en
-      ? 'Cloud member AI is not active for this account. You can still paste your own Google API Key above.'
-      : '此帳號目前未開通會員雲端 AI 權限，你仍可在上方貼上自己的 Google API Key 使用。';
-  }
-  if (code === 'AI_MEMBER_DAILY_LIMIT') {
-    return en
-      ? 'Today’s member cloud AI quota is full. Try again tomorrow or switch to your own Google API Key.'
-      : '今日會員雲端 AI 額度已達上限，請明天再試或改用個人 Google API Key。';
-  }
-  if (code === 'AI_MEMBER_SIGN_IN_REQUIRED') {
-    return en
-      ? 'Please sign in with Google to use Member Cloud AI.'
-      : '請使用 Google 帳號登入以使用會員專屬雲端 AI。';
-  }
-  if (code === 'AI_MEMBER_UNAVAILABLE') {
-    return en
-      ? 'Member cloud AI service is temporarily unavailable. You can switch to your own API key.'
-      : '會員雲端 AI 服務目前無法連線，可先改用個人 Google API Key。';
-  }
-  if (code === 'NETWORK_ERROR') {
-    return en
-      ? 'Network error while reaching Gemini. Please check your connection and retry.'
-      : '連線至 Gemini 時發生網路錯誤，請檢查網路後重試。';
-  }
-  if (code === 'AI_EMPTY_RESPONSE') {
-    return en
-      ? 'The coach returned an empty reply. Please try asking again.'
-      : 'AI 教練這次沒有回傳內容，請再試一次。';
-  }
-  return en
-    ? 'Could not get a reply from the AI Coach. Please try again.'
-    : '目前無法取得 AI 教練回覆，請稍後再試。';
-}
-
-function maskApiKey(key) {
-  const clean = String(key || '').trim();
-  if (clean.length <= 8) return clean ? '••••' : '';
-  return `${clean.slice(0, 4)}…${clean.slice(-4)}`;
 }
 
 export default function AICoachDrawer({
@@ -173,8 +110,6 @@ export default function AICoachDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [preferOwnKey, setPreferOwnKey] = useState(false);
-  const [inlineKey, setInlineKey] = useState('');
-  const [showKeyEditor, setShowKeyEditor] = useState(false);
   const [appliedSwaps, setAppliedSwaps] = useState({});
   const [applyingSwapKey, setApplyingSwapKey] = useState(null);
   const [swapErrors, setSwapErrors] = useState({});
@@ -254,17 +189,21 @@ export default function AICoachDrawer({
     [activeSession, recentSummary, readiness, lang],
   );
 
-  const handleSaveKey = () => {
-    const trimmed = inlineKey.trim();
-    if (!trimmed) return;
+  const handleSaveKey = trimmed => {
     const saved = onSaveKey ? onSaveKey(trimmed) : writeStorage('gemini_byok_key', trimmed);
     if (saved !== false) {
-      setInlineKey('');
-      setShowKeyEditor(false);
       setError('');
       requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     }
+    return saved;
   };
+
+  const handleClearKey = onClearKey
+    ? () => {
+      onClearKey();
+      setError('');
+    }
+    : undefined;
 
   const stopGeneration = () => {
     requestIdRef.current += 1;
@@ -314,7 +253,7 @@ export default function AICoachDrawer({
     if (!text || busy) return;
 
     if (!hasAuthReady) {
-      setError(coachErrorMessage('API_KEY_MISSING', lang));
+      setError(formatAiError('API_KEY_MISSING', lang, 'coach'));
       keyInputRef.current?.focus({ preventScroll: true });
       return;
     }
@@ -356,7 +295,7 @@ export default function AICoachDrawer({
       setStreamingText('');
       setMessages(previousMessages);
       setInput(previous => previous || text);
-      setError(coachErrorMessage(cause?.message, lang));
+      setError(formatAiError(cause?.message, lang, 'coach'));
     } finally {
       if (reqId === requestIdRef.current) {
         setBusy(false);
@@ -470,136 +409,26 @@ export default function AICoachDrawer({
         </div>
       </header>
 
-      <section className="ai-coach-auth" data-testid="coach-auth-status">
-        {aiMember?.active && (
-          <>
-            <span className="ai-coach-member-badge" data-testid="coach-member-badge">
-              <Crown size={14} aria-hidden="true" />
-              {en ? 'Member Cloud AI Active · No API Key Needed' : '會員專屬雲端 AI 已啟用 · 免填 API Key'}
-            </span>
-            <div className="ai-coach-auth-row">
-              <select
-                data-testid="coach-model-select"
-                aria-label={en ? 'AI model' : 'AI 模型'}
-                disabled={busy}
-                value={activeModel}
-                onChange={event => onSelectModel?.(event.target.value)}
-              >
-                {DEFAULT_AI_MODELS.map(item => (
-                  <option key={item.id} value={item.id}>{item.label}</option>
-                ))}
-              </select>
-              <label className="ai-coach-checkbox">
-                <input
-                  type="checkbox"
-                  checked={preferOwnKey}
-                  disabled={busy}
-                  onChange={event => setPreferOwnKey(event.target.checked)}
-                />
-                <span>{en ? 'Use my own API key' : '改用本機 API Key'}</span>
-              </label>
-            </div>
-          </>
-        )}
-
-        {(!aiMember?.active || preferOwnKey) && (
-          apiKey && !showKeyEditor ? (
-            <div className="ai-coach-auth-row" data-testid="coach-byok-ready">
-              <span className="ai-coach-byok-ready">
-                <KeyRound size={14} aria-hidden="true" />
-                {en
-                  ? `Saved browser key (${maskApiKey(apiKey)})`
-                  : `使用本機已存 API Key（${maskApiKey(apiKey)}）`}
-              </span>
-              <select
-                data-testid="coach-model-select"
-                aria-label={en ? 'AI model' : 'AI 模型'}
-                disabled={busy}
-                value={activeModel}
-                onChange={event => onSelectModel?.(event.target.value)}
-              >
-                {availableModels.map(item => (
-                  <option key={item.id} value={item.id}>{item.label}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="text-link text-xs min-h-11"
-                disabled={busy}
-                onClick={() => setShowKeyEditor(true)}
-              >
-                {en ? 'Change key' : '更換金鑰'}
-              </button>
-              {onClearKey && (
-                <button
-                  type="button"
-                  data-testid="coach-clear-key"
-                  className="text-link text-xs min-h-11"
-                  disabled={busy}
-                  onClick={() => {
-                    onClearKey();
-                    setShowKeyEditor(false);
-                    setError('');
-                  }}
-                >
-                  {en ? 'Clear key' : '清除金鑰'}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="ai-coach-key-form" data-testid="coach-inline-key-box">
-              <p className="ai-coach-key-hint">
-                {en
-                  ? 'Paste your Google AI Studio API Key (stored only in this browser, never sent to Firestore).'
-                  : '貼上你的 Google AI Studio API Key（僅存於此瀏覽器，不會上傳雲端資料庫）。'}
-                {!uid && onSignIn && (
-                  <>
-                    {' '}
-                    <button type="button" className="text-link text-xs" onClick={onSignIn}>
-                      {en ? 'Member? Sign in' : '已是會員？前往登入'}
-                    </button>
-                  </>
-                )}
-              </p>
-              <div className="ai-coach-key-row">
-                <input
-                  ref={keyInputRef}
-                  type="password"
-                  data-testid="coach-inline-key-input"
-                  value={inlineKey}
-                  onChange={event => setInlineKey(event.target.value)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      handleSaveKey();
-                    }
-                  }}
-                  placeholder={en ? 'AIza... Google API Key' : '貼上 AIza... Google API Key'}
-                  aria-label="Google API Key"
-                />
-                <button
-                  type="button"
-                  data-testid="coach-inline-key-save"
-                  className="button-primary"
-                  disabled={!inlineKey.trim()}
-                  onClick={handleSaveKey}
-                >
-                  {en ? 'Save key' : '儲存金鑰'}
-                </button>
-                {apiKey && (
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    onClick={() => setShowKeyEditor(false)}
-                  >
-                    {en ? 'Cancel' : '取消'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        )}
-      </section>
+      <AiAuthBar
+        variant="coach"
+        testIdPrefix="coach"
+        lang={lang}
+        uid={uid}
+        apiKey={apiKey}
+        onSaveKey={handleSaveKey}
+        onClearKey={handleClearKey}
+        onSignIn={onSignIn}
+        aiMember={aiMember}
+        usingMemberProxy={usingMemberProxy}
+        preferOwnKey={preferOwnKey}
+        onTogglePreferOwnKey={setPreferOwnKey}
+        model={activeModel}
+        models={availableModels}
+        onSelectModel={onSelectModel}
+        showModelControls={true}
+        busy={busy}
+        keyInputRef={keyInputRef}
+      />
 
       <div ref={threadRef} className="ai-coach-thread">
         {messages.length === 0 ? (

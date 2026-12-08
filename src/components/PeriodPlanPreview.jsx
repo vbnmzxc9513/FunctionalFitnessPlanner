@@ -123,90 +123,29 @@ export default function PeriodPlanPreview({ preview, lang = 'zh', t = key => key
         <details className="period-secondary"><summary>{en ? 'Time and planning notes' : '查看時間與安排說明'}</summary><div className="period-secondary-content"><SessionTimeSummary day={day} exercises={exercises} availableTime={preview.profile?.time} context={conditions} lang={lang} />{day.coachAdvice && <p data-testid="period-day-reason" className="text-sm text-slate-600">{day.coachAdvice.split(/(?<=[。.!])\s*/)[0]}</p>}<p className="text-xs text-slate-500">{p('readonly')}</p></div></details>
       </>}
     </section> : <>
-      {onApply && <header className="period-preview-heading"><h2>{en ? 'Review and apply' : '檢查並套用'}</h2><p>{shortDate(range.from)} — {shortDate(range.to)} · {dates.length} {p('days')}</p><div className="period-preview-meta"><span className="period-status period-status-draft">{preview.source === 'ai' ? (en ? 'AI Coach preview' : 'AI 教練草稿預覽') : (en ? 'Draft preview' : '草稿預覽')}</span></div></header>}
-      {onApply && <CoachBrief {...{ preview, exercises, lang, t, onAdjust, busy }} />}
-      {onApply && <PeriodCoachReport report={preview.coachReport} conclusion={preview.conclusion} recentSummary={preview.recentSummary} lang={lang} />}
-      {onApply && onRefine && preview.source === 'ai' && (
-        <form
-          data-testid="ai-refine-box"
-          className="ai-refine-box"
-          onSubmit={async event => {
-            event.preventDefault();
-            const feedback = refineText.trim();
-            if (!feedback || busy) return;
-            const ok = await onRefine(feedback, activeRefineDates);
-            if (ok !== false) setRefineText('');
-          }}
-        >
-          <label htmlFor="ai-refine-input" className="ai-refine-label">
-            <Sparkles size={15} className="text-sky-700 shrink-0" aria-hidden="true" />
-            {en ? 'Refine this AI draft with a message' : '想微調這份 AI 草稿嗎？'}
-          </label>
-          {editableRefineDates.length > 1 && (
-            <div className="ai-refine-dates" data-testid="ai-refine-dates" role="group" aria-label={en ? 'Choose dates to refine' : '選擇要微調的日期'}>
-              <button
-                type="button"
-                data-testid="ai-refine-date-all"
-                className={`ai-refine-chip ${activeRefineDates.length === 0 ? 'is-selected' : ''}`}
-                aria-pressed={activeRefineDates.length === 0}
-                disabled={busy}
-                onClick={() => setSelectedRefineDates([])}
-              >
-                {en ? 'All dates' : '全部日期'}
-              </button>
-              {editableRefineDates.map(date => {
-                const picked = activeRefineDates.includes(date);
-                return (
-                  <button
-                    key={date}
-                    type="button"
-                    data-testid={`ai-refine-date-${date}`}
-                    className={`ai-refine-chip ${picked ? 'is-selected' : ''}`}
-                    aria-pressed={picked}
-                    disabled={busy}
-                    onClick={() => toggleRefineDate(date)}
-                  >
-                    {`${shortDate(date)} ${shortWeekday(date)}`}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {activeRefineDates.length > 0 && (
-            <p className="ai-refine-lock-hint" data-testid="ai-refine-lock-hint" role="status">
-              <Lock size={13} aria-hidden="true" />
-              {en
-                ? `Refining only ${activeRefineDates.length} selected ${activeRefineDates.length === 1 ? 'day' : 'days'}; all other dates stay locked.`
-                : `僅微調選取的 ${activeRefineDates.length} 天，其餘日期完全鎖定不動`}
-            </p>
-          )}
-          <div className="ai-refine-row">
-            <input
-              id="ai-refine-input"
-              type="text"
-              data-testid="ai-refine-input"
-              value={refineText}
-              disabled={busy}
-              maxLength={400}
-              onChange={event => setRefineText(event.target.value)}
-              placeholder={en ? 'e.g. Make Wednesday legs lighter, add more scapular stability' : '想微調哪一天？例如：週三腿部改輕一點、多加肩胛穩定'}
-            />
-            <button
-              type="submit"
-              data-testid="ai-refine-submit"
-              className="button-primary"
-              disabled={busy || !refineText.trim()}
-            >
-              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
-              {en ? 'Refine with AI' : '請 AI 微調課表'}
-            </button>
+      {onApply && (
+        <header className="period-preview-heading">
+          <h2>{en ? 'Review and apply' : '檢查並套用'}</h2>
+          <p>{shortDate(range.from)} — {shortDate(range.to)} · {dates.length} {p('days')}</p>
+          <div className="period-preview-meta">
+            <span className="period-status period-status-draft">
+              {preview.source === 'ai' ? (en ? 'AI Coach preview' : 'AI 教練草稿預覽') : (en ? 'Draft preview' : '草稿預覽')}
+            </span>
+            {preview.profile?.focus && (
+              <span className="period-meta-pill">
+                {t(`focus_${preview.profile.focus}`)}
+                {preview.profile?.time ? ` · ${preview.profile.time} ${p('minutes')}` : ''}
+              </span>
+            )}
+            {groups.length > 1 && sessions.length > 0 && (
+              <span className="period-meta-pill">
+                {en
+                  ? `${trainingCount} train · ${recoveryCount} rec`
+                  : `${trainingCount} 訓練 · ${recoveryCount} 恢復`}
+              </span>
+            )}
           </div>
-        </form>
-      )}
-      {onApply && sessions.length > 0 && (
-        <Suspense fallback={<p role="status" className="text-sm text-slate-500 py-3">{en ? 'Loading statistics…' : '載入統計圖表中…'}</p>}>
-          <PeriodAnalyticsCharts sessions={sessions} exercises={exercises} context={conditions} range={range} protectedDates={protectedDates} recentSummary={preview.recentSummary} lang={lang} />
-        </Suspense>
+        </header>
       )}
       {((onApply && (stale || incomplete || choiceSummary)) || noTraining) && <div className="period-preview-issues">
         {onApply && onEditWorkout && <button type="button" className="period-text-action" onClick={() => onEditWorkout(preview.sessions)}>{en ? 'Adjust this draft' : '調整這份草稿'}</button>}
@@ -302,8 +241,95 @@ export default function PeriodPlanPreview({ preview, lang = 'zh', t = key => key
           </div>
         </section>;
       })}
-      {!onApply && <PeriodCoachReport report={preview.coachReport} conclusion={preview.conclusion} recentSummary={preview.recentSummary} lang={lang} />}
+      {onApply && onRefine && preview.source === 'ai' && (
+        <form
+          data-testid="ai-refine-box"
+          className="ai-refine-box"
+          onSubmit={async event => {
+            event.preventDefault();
+            const feedback = refineText.trim();
+            if (!feedback || busy) return;
+            const ok = await onRefine(feedback, activeRefineDates);
+            if (ok !== false) setRefineText('');
+          }}
+        >
+          <label htmlFor="ai-refine-input" className="ai-refine-label">
+            <Sparkles size={15} className="text-sky-700 shrink-0" aria-hidden="true" />
+            {en ? 'Refine this AI draft with a message' : '想微調這份 AI 草稿嗎？'}
+          </label>
+          {editableRefineDates.length > 1 && (
+            <div className="ai-refine-dates" data-testid="ai-refine-dates" role="group" aria-label={en ? 'Choose dates to refine' : '選擇要微調的日期'}>
+              <button
+                type="button"
+                data-testid="ai-refine-date-all"
+                className={`ai-refine-chip ${activeRefineDates.length === 0 ? 'is-selected' : ''}`}
+                aria-pressed={activeRefineDates.length === 0}
+                disabled={busy}
+                onClick={() => setSelectedRefineDates([])}
+              >
+                {en ? 'All dates' : '全部日期'}
+              </button>
+              {editableRefineDates.map(date => {
+                const picked = activeRefineDates.includes(date);
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    data-testid={`ai-refine-date-${date}`}
+                    className={`ai-refine-chip ${picked ? 'is-selected' : ''}`}
+                    aria-pressed={picked}
+                    disabled={busy}
+                    onClick={() => toggleRefineDate(date)}
+                  >
+                    {`${shortDate(date)} ${shortWeekday(date)}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {activeRefineDates.length > 0 && (
+            <p className="ai-refine-lock-hint" data-testid="ai-refine-lock-hint" role="status">
+              <Lock size={13} aria-hidden="true" />
+              {en
+                ? `Refining only ${activeRefineDates.length} selected ${activeRefineDates.length === 1 ? 'day' : 'days'}; all other dates stay locked.`
+                : `僅微調選取的 ${activeRefineDates.length} 天，其餘日期完全鎖定不動`}
+            </p>
+          )}
+          <div className="ai-refine-row">
+            <input
+              id="ai-refine-input"
+              type="text"
+              data-testid="ai-refine-input"
+              value={refineText}
+              disabled={busy}
+              maxLength={400}
+              onChange={event => setRefineText(event.target.value)}
+              placeholder={en ? 'e.g. Make Wednesday legs lighter, add more scapular stability' : '想微調哪一天？例如：週三腿部改輕一點、多加肩胛穩定'}
+            />
+            <button
+              type="submit"
+              data-testid="ai-refine-submit"
+              className="button-primary"
+              disabled={busy || !refineText.trim()}
+            >
+              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
+              {en ? 'Refine with AI' : '請 AI 微調課表'}
+            </button>
+          </div>
+        </form>
+      )}
+      <PeriodCoachReport report={preview.coachReport} conclusion={preview.conclusion} recentSummary={preview.recentSummary} lang={lang} />
       <div className="period-plan-extras">
+        {onApply && sessions.length > 0 && (
+          <details data-testid="preview-analytics-disclosure" className="period-secondary">
+            <summary>{en ? 'View statistics and coverage charts' : '查看本段統計數據與涵蓋圖表'}</summary>
+            <div className="period-secondary-content">
+              <Suspense fallback={<p role="status" className="text-sm text-slate-500">{en ? 'Loading statistics…' : '載入統計圖表中…'}</p>}>
+                <PeriodAnalyticsCharts sessions={sessions} exercises={exercises} context={conditions} range={range} protectedDates={protectedDates} recentSummary={preview.recentSummary} lang={lang} />
+              </Suspense>
+            </div>
+          </details>
+        )}
         {!onApply && sessions.length > 0 && (
           <details data-testid="overview-analytics-disclosure" className="period-secondary">
             <summary>{en ? 'View statistics and coverage charts' : '查看本週統計數據與涵蓋圖表'}</summary>
@@ -315,7 +341,8 @@ export default function PeriodPlanPreview({ preview, lang = 'zh', t = key => key
           </details>
         )}
         {onApply && (
-          <details data-testid="period-plan-conditions" className="period-secondary"><summary>{en ? 'Goals, conditions and weekly balance' : '查看規劃重點、條件與部位平衡'}</summary><div className="period-secondary-content">
+          <details data-testid="period-plan-conditions" className="period-secondary"><summary>{en ? 'Plan brief, conditions and balance' : '查看規劃摘要、條件與部位平衡'}</summary><div className="period-secondary-content">
+            <CoachBrief {...{ preview, exercises, lang, t, onAdjust, busy }} />
             <p data-testid="period-equipment-summary" className="text-sm text-slate-600">{t('equipmentLabel')}：{equipmentKnown ? conditions.equipment.length ? conditions.equipment.map(item => t(`equipment_${item}`)).join('、') : t('equipment_bodyweight') : en ? 'Not preserved in this saved summary; check preferences before replanning.' : '這份儲存摘要未保留器材條件；重排前請確認問卷。'}</p>
             <PlanningConditions context={conditions} time={preview.profile?.time} {...{ lang, t }} equipment={false} />
             <section className="space-y-3" aria-label={p('summary')}><h3 className="font-bold">{p('summary')}</h3><p data-testid="period-minutes-scope" className="text-xs text-slate-500">{p('minutesScope')}</p>{weeklySummaries.map(summary => <div key={summary.week} className="rounded-xl bg-sky-50 p-4 text-sm space-y-2"><p className="font-semibold">{summary.from} – {summary.to}</p><p>{p('goal')} · {p(summary.focus || 'balanced')}</p>{eventSummary(summary) && <p className="text-amber-800" data-testid="period-event-summary">{eventSummary(summary)}</p>}<p>{summary.trainingSessions ?? 0} {p('count')} · {summary.recoverySessions ?? 0} {p('recovery')} · {summary.restDays ?? 0} {p('rest')} · {summary.minutes ?? 0} {p('minutes')}</p></div>)}</section>
@@ -325,7 +352,7 @@ export default function PeriodPlanPreview({ preview, lang = 'zh', t = key => key
         )}
         {choiceReport}
       </div>
-      {onApply && onEditWorkout && <button type="button" className="period-text-action" data-testid="period-edit-draft" onClick={() => onEditWorkout(sessions)}><Pencil size={17} />{en ? 'Adjust this draft with quick combos or my favorites' : '用快速組合或我的收藏調整這份草稿'}</button>}
+      {onApply && onEditWorkout && <button type="button" className="period-text-action period-edit-draft-action" data-testid="period-edit-draft" onClick={() => onEditWorkout(sessions)}><Pencil size={17} />{en ? 'Adjust this draft with quick combos or my favorites' : '用快速組合或我的收藏調整這份草稿'}</button>}
       {onApply && <p className="period-readonly-hint">{p('previewHint')} {p('scope')}</p>}
       {(onBack || onApply) && <div className="preview-actions period-preview-actions">{onBack && <button type="button" onClick={onBack} disabled={busy} className="button-secondary"><ArrowLeft size={16} />{p('back')}</button>}{onApply && <button type="button" data-testid="period-plan-apply" onClick={onApply} disabled={busy || stale || incomplete} className="button-primary">{busy ? <Loader2 size={17} className="animate-spin" /> : <Check size={17} />}{en ? busy ? 'Applying…' : 'Apply to plan' : busy ? '套用中…' : `確認套用到 ${dates.length} 天`}</button>}</div>}
     </>}

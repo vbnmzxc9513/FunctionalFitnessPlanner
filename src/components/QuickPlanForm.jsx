@@ -1,11 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
   ChevronDown,
-  Crown,
+  ExternalLink,
   HeartPulse,
-  KeyRound,
   Loader2,
   MessageSquare,
   Pin,
@@ -15,23 +14,20 @@ import {
   Target,
   X,
 } from 'lucide-react';
-import WeeklyExerciseChoices from './WeeklyExerciseChoices.jsx';
+import AiAuthBar from './AiAuthBar.jsx';
 import { enumeratePeriodDates, normalizePlanningRange } from '../domain/periodPlanning.js';
-import {
-  MAX_TARGET_REGIONS,
-  QUICK_TARGET_REGIONS,
-  SORENESS_REGIONS,
-  STIFFNESS_REGIONS,
-  TARGET_GROUPS,
-} from '../domain/trainingPreferences.js';
-import { EQUIPMENT } from '../domain/exerciseCatalog.js';
+import { MAX_TARGET_REGIONS, QUICK_TARGET_REGIONS } from '../domain/trainingPreferences.js';
 import { MAX_DAILY_REQUIRED } from '../domain/planning.js';
 import { DAILY_WARMUP_IDS } from '../domain/quickWorkouts.js';
 import {
+  CARE_REGIONS,
+  MAX_CARE_REGIONS,
   applyBodyMood,
   deriveBodyMood,
+  deriveCareRegions,
   presetRangeDates,
-  summarizeAdvancedSettings,
+  summarizeFixedSchedule,
+  toggleCareRegion,
 } from '../domain/quickPlanState.js';
 import './quick-plan-form.css';
 
@@ -100,13 +96,13 @@ const QUICK_NOTE_CHIPS = {
   zh: [
     '想加強下肢爆發',
     '肩膀微緊，少過頭推',
-    '週末有比賽，賽前減量',
+    '多練單腳穩定與步法',
     '這週輕鬆練、多伸展',
   ],
   en: [
     'More lower-body power',
     'Shoulder feels tight, avoid overhead',
-    'Match this weekend, taper load',
+    'Focus on single-leg balance & footwork',
     'Keep it light with extra mobility',
   ],
 };
@@ -116,12 +112,6 @@ function formatShortDate(date) {
   return `${date.slice(5, 7)}/${date.slice(8, 10)}`;
 }
 
-function maskKey(key) {
-  const trimmed = String(key || '').trim();
-  if (trimmed.length <= 8) return '••••';
-  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
-}
-
 export default function QuickPlanForm({
   range,
   onChangeRange,
@@ -129,7 +119,6 @@ export default function QuickPlanForm({
   lang = 'zh',
   t,
   exercises = {},
-  available = {},
   profile,
   onUpdateProfile,
   onToggleWeekly,
@@ -150,6 +139,9 @@ export default function QuickPlanForm({
   preferOwnKey = false,
   onTogglePreferOwnKey,
   onSignIn,
+  onOpenLibrary,
+  onOpenSettings,
+  forceOpenSchedule = false,
   dailyRequiredWarmup = true,
   dailyRequiredIds = [],
   aiEligible = {},
@@ -164,18 +156,20 @@ export default function QuickPlanForm({
   const trainingDays = Array.isArray(context.trainingDays) ? context.trainingDays : [1, 2, 3, 4, 5];
   const badmintonDays = Array.isArray(context.badmintonDays) ? context.badmintonDays : [];
   const targetRegions = Array.isArray(context.targetRegions) ? context.targetRegions : [];
-  const stiffnessRegions = Array.isArray(context.stiffnessRegions) ? context.stiffnessRegions : [];
-  const sorenessRegions = Array.isArray(context.sorenessRegions) ? context.sorenessRegions : [];
   const equipment = Array.isArray(context.equipment) ? context.equipment : [];
   const rawWeeklyIds = rawContext?.weeklyExerciseIds;
   const weeklyExerciseIds = Array.isArray(rawWeeklyIds) ? rawWeeklyIds : [];
 
   const [showCustomDates, setShowCustomDates] = useState(false);
-  const [showMoreTargets, setShowMoreTargets] = useState(false);
-  const [showEquipmentEditor, setShowEquipmentEditor] = useState(false);
-  const [inlineKeyInput, setInlineKeyInput] = useState('');
-  const [showKeyEditor, setShowKeyEditor] = useState(false);
+  const [showTargetRegions, setShowTargetRegions] = useState(false);
   const [requiredQuery, setRequiredQuery] = useState('');
+
+  const fixedScheduleRef = useRef(null);
+  useLayoutEffect(() => {
+    if (forceOpenSchedule && fixedScheduleRef.current) {
+      fixedScheduleRef.current.open = true;
+    }
+  }, [forceOpenSchedule]);
 
   const dayLabels = en
     ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -194,33 +188,24 @@ export default function QuickPlanForm({
   const timeValid = Number.isFinite(parsedTime) && parsedTime >= 5 && parsedTime <= 240;
 
   const bodyMood = deriveBodyMood(context);
+  const careRegions = deriveCareRegions(context);
 
-  const extraTargetGroups = useMemo(() => {
-    const quickSet = new Set(QUICK_TARGET_REGIONS);
-    const upperExtra = TARGET_GROUPS.find(g => g.key === 'upper')?.regions.filter(r => !quickSet.has(r)) || [];
-    const lowerExtra = TARGET_GROUPS.find(g => g.key === 'lower')?.regions.filter(r => !quickSet.has(r)) || [];
-    return [
-      { key: 'upper', title: t('targetGroup_upper'), regions: upperExtra },
-      { key: 'lower', title: t('targetGroup_lower'), regions: lowerExtra },
-    ].filter(group => group.regions.length > 0);
-  }, [t]);
-
-  const extraTargetSet = useMemo(
-    () => new Set(extraTargetGroups.flatMap(group => group.regions)),
-    [extraTargetGroups],
-  );
-  const detailedSelectedCount = targetRegions.filter(region => extraTargetSet.has(region)).length;
-
-  const advancedChips = useMemo(
-    () => summarizeAdvancedSettings({
+  const fixedChips = useMemo(
+    () => summarizeFixedSchedule({
       context: rawContext || {},
+      time: profile?.time,
       plannerMode,
       dailyRequiredWarmup,
       dailyRequiredIds,
       lang,
     }),
-    [rawContext, plannerMode, dailyRequiredWarmup, dailyRequiredIds, lang],
+    [rawContext, profile?.time, plannerMode, dailyRequiredWarmup, dailyRequiredIds, lang],
   );
+
+  const activeModelLabel = useMemo(() => {
+    const match = availableModels.find(item => item.id === model);
+    return match?.label || model;
+  }, [availableModels, model]);
 
   const dailyRequiredOptions = useMemo(() => {
     const lockedSet = new Set(DAILY_WARMUP_IDS);
@@ -258,38 +243,14 @@ export default function QuickPlanForm({
     });
   };
 
-  const toggleRegion = (field, region, max) => {
+  const toggleTargetRegion = region => {
     updateContext(previous => {
-      const current = Array.isArray(previous[field]) ? previous[field] : [];
+      const current = Array.isArray(previous.targetRegions) ? previous.targetRegions : [];
       const exists = current.includes(region);
-      if (!exists && current.length >= max) return previous;
+      if (!exists && current.length >= MAX_TARGET_REGIONS) return previous;
       const next = exists ? current.filter(item => item !== region) : [...current, region];
-      if (field === 'sorenessRegions') {
-        return {
-          ...previous,
-          sorenessRegions: next,
-          sorenessImpact: next.length ? (bodyMood === 'care' ? 'limited' : 'mild') : 'unknown',
-        };
-      }
-      return { ...previous, [field]: next };
+      return { ...previous, targetRegions: next };
     });
-  };
-
-  const toggleEquipment = item => {
-    updateContext(previous => {
-      const current = Array.isArray(previous.equipment) ? previous.equipment : [];
-      const next = current.includes(item)
-        ? current.filter(eq => eq !== item)
-        : [...current, item];
-      return { ...previous, equipment: next };
-    });
-  };
-
-  const handleMessageChange = nextValue => {
-    onChangeMessage(nextValue);
-    if (plannerMode === 'template') {
-      onUpdateProfile('goal', nextValue.slice(0, 300));
-    }
   };
 
   const toggleQuickNote = phrase => {
@@ -300,19 +261,9 @@ export default function QuickPlanForm({
         .split(/[、;；\n]+/)
         .map(part => part.trim())
         .filter(part => part && part !== phrase);
-      handleMessageChange(parts.join(sep));
+      onChangeMessage(parts.join(sep));
     } else {
-      handleMessageChange(current ? `${current}${sep}${phrase}` : phrase);
-    }
-  };
-
-  const handleSaveInlineKey = () => {
-    const trimmed = inlineKeyInput.trim();
-    if (!trimmed) return;
-    const saved = onSaveKey?.(trimmed);
-    if (saved !== false) {
-      setInlineKeyInput('');
-      setShowKeyEditor(false);
+      onChangeMessage(current ? `${current}${sep}${phrase}` : phrase);
     }
   };
 
@@ -339,7 +290,7 @@ export default function QuickPlanForm({
       onSubmit={handleSubmit}
       noValidate
     >
-      {/* Compact Engine Switch Bar */}
+      {/* Top Engine Switch & Shared AI Auth Bar */}
       <section className="qpf-engine-bar" data-testid="period-planner-mode">
         <div
           className="qpf-engine-segmented"
@@ -369,578 +320,157 @@ export default function QuickPlanForm({
         </div>
 
         {plannerMode === 'ai' && (
-          usingMemberProxy ? (
-            <div className="qpf-auth-strip">
-              <span className="qpf-auth-badge" data-testid="ai-member-badge">
-                <Crown size={14} aria-hidden="true" />
-                {en ? 'Member Cloud AI Active · No API Key Needed' : '會員專屬雲端 AI 已啟用 · 免填 API Key'}
-              </span>
-            </div>
-          ) : apiKey && !showKeyEditor ? (
-            <div className="qpf-auth-strip">
-              <span className="qpf-auth-badge" data-testid="period-byok-ready">
-                <KeyRound size={14} aria-hidden="true" />
-                {en
-                  ? `Saved browser key (${maskKey(apiKey)})`
-                  : `已連結本機 API Key（${maskKey(apiKey)}）`}
-              </span>
-              <button
-                type="button"
-                className="qpf-inline-link"
-                disabled={busy}
-                onClick={() => setShowKeyEditor(true)}
-              >
-                {en ? 'Change key' : '更換金鑰'}
-              </button>
-            </div>
-          ) : (
-            <div className="qpf-auth-inline-box" data-testid="period-inline-key-box">
-              <p className="qpf-auth-hint">
-                {en
-                  ? 'Paste your Google AI Studio API Key (stored only in this browser).'
-                  : '貼上 Google AI Studio API Key（僅保存在此瀏覽器，不上傳資料庫）。'}
-                {!uid && onSignIn && (
-                  <>
-                    {' '}
-                    <button type="button" className="qpf-inline-link" onClick={onSignIn}>
-                      {en ? 'Active member? Sign in' : '已是會員？前往登入'}
-                    </button>
-                  </>
-                )}
-              </p>
-              <div className="period-ai-key-row">
-                <input
-                  type="password"
-                  data-testid="period-inline-key-input"
-                  value={inlineKeyInput}
-                  disabled={busy}
-                  onChange={event => setInlineKeyInput(event.target.value)}
-                  placeholder={en ? 'AIza... Google API Key' : '貼上 AIza... Google API Key'}
-                  aria-label="Google API Key"
-                />
-                <button
-                  type="button"
-                  data-testid="period-inline-key-save"
-                  className="qpf-key-save-btn"
-                  disabled={busy || !inlineKeyInput.trim()}
-                  onClick={handleSaveInlineKey}
-                >
-                  {en ? 'Save key' : '儲存金鑰'}
-                </button>
-                {apiKey && (
-                  <button
-                    type="button"
-                    className="button-secondary"
-                    disabled={busy}
-                    onClick={() => setShowKeyEditor(false)}
-                  >
-                    {en ? 'Cancel' : '取消'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )
+          <AiAuthBar
+            variant="planner"
+            testIdPrefix="period"
+            showModelControls={false}
+            lang={lang}
+            uid={uid}
+            apiKey={apiKey}
+            onSaveKey={onSaveKey}
+            onSignIn={onSignIn}
+            aiMember={aiMember}
+            usingMemberProxy={usingMemberProxy}
+            preferOwnKey={preferOwnKey}
+            onTogglePreferOwnKey={onTogglePreferOwnKey}
+            model={model}
+            models={availableModels}
+            onSelectModel={onSelectModel}
+            busy={busy}
+          />
         )}
       </section>
 
-      {/* Card 1: Dates & Weekly Schedule */}
-      <section className="qpf-card" data-testid="quick-plan-schedule">
-        <div className="qpf-card-head">
-          <h3 className="qpf-card-title">
-            <Calendar size={16} aria-hidden="true" />
-            {en ? 'Dates & Weekly Schedule' : '規劃期間與每週排程'}
-          </h3>
-        </div>
-
-        <div className="qpf-range-row">
-          <div className="qpf-pill-group" role="group" aria-label={en ? 'Plan length presets' : '快速選擇天數'}>
-            {[7, 14, 28].map(days => (
-              <button
-                key={days}
-                type="button"
-                data-testid={`range-preset-${days}`}
-                className="qpf-pill"
-                aria-pressed={rangeValid && rangeDays === days}
-                disabled={busy}
-                onClick={() => onChangeRange(presetRangeDates(range?.from, days, today))}
-              >
-                {days} {en ? 'days' : '天'}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            data-testid="range-custom-toggle"
-            className="qpf-custom-date-toggle"
-            aria-expanded={showCustomDates || !rangeValid}
-            disabled={busy}
-            onClick={() => setShowCustomDates(prev => !prev)}
-          >
-            {en ? 'Custom dates' : '自訂日期'}
-          </button>
-        </div>
-
-        {rangeValid ? (
-          <div className="qpf-range-meta" role="status">
-            <span>
-              {formatShortDate(range.from)} – {formatShortDate(range.to)} · {rangeDays} {en ? 'days' : '天'}
-            </span>
-          </div>
-        ) : (
-          <p className="qpf-alert" role="alert">
-            {en
-              ? 'Choose valid dates: start today or later, end on or after start, max 28 days.'
-              : '請選擇今天起 1–28 天的有效日期範圍（結束日不可早於開始日）。'}
-          </p>
-        )}
-
-        {(showCustomDates || !rangeValid) && (
-          <div className="qpf-date-inputs">
-            <label>
-              <span>{en ? 'Start date' : '開始日期'}</span>
-              <input
-                type="date"
-                min={today}
-                value={range?.from || ''}
-                disabled={busy}
-                aria-invalid={!rangeValid}
-                onChange={event => onChangeRange({ ...range, from: event.target.value })}
-              />
-            </label>
-            <label>
-              <span>{en ? 'End date' : '結束日期'}</span>
-              <input
-                type="date"
-                min={range?.from || today}
-                value={range?.to || ''}
-                disabled={busy}
-                aria-invalid={!rangeValid}
-                onChange={event => onChangeRange({ ...range, to: event.target.value })}
-              />
-            </label>
-          </div>
-        )}
-
-        <div className="qpf-week-block">
-          <div className="qpf-day-row" data-testid="training-days">
-            <div className="qpf-sublabel">
-              <span>{en ? 'Fitness training days' : '體能訓練日'}</span>
-              <span className={`qpf-count-pill ${trainingDays.length ? '' : 'is-muted'}`}>
-                {trainingDays.length
-                  ? (en ? `${trainingDays.length}d / wk` : `每週 ${trainingDays.length} 天`)
-                  : (en ? 'None' : '未選')}
-              </span>
-            </div>
-            <div className="qpf-day-grid" role="group" aria-label={en ? 'Fitness training days' : '體能訓練日'}>
-              {dayLabels.map((label, index) => {
-                const dayNum = index + 1;
-                const active = trainingDays.includes(dayNum);
-                return (
-                  <button
-                    key={dayNum}
-                    type="button"
-                    className="qpf-day-tile is-training"
-                    aria-pressed={active}
-                    aria-label={en ? `Fitness day ${label}` : `體能訓練日 週${label}`}
-                    disabled={busy}
-                    onClick={() => toggleDay('trainingDays', dayNum)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="qpf-day-row" data-testid="badminton-days">
-            <div className="qpf-sublabel">
-              <span>{en ? 'Badminton court days' : '打羽球日'}</span>
-              <span className={`qpf-count-pill ${badmintonDays.length ? 'is-court' : 'is-muted'}`}>
-                {badmintonDays.length
-                  ? (en ? `${badmintonDays.length}d / wk` : `每週 ${badmintonDays.length} 天`)
-                  : (en ? 'None' : '未選')}
-              </span>
-            </div>
-            <div className="qpf-day-grid" role="group" aria-label={en ? 'Badminton court days' : '打羽球日'}>
-              {dayLabels.map((label, index) => {
-                const dayNum = index + 1;
-                const active = badmintonDays.includes(dayNum);
-                return (
-                  <button
-                    key={dayNum}
-                    type="button"
-                    className="qpf-day-tile is-court"
-                    aria-pressed={active}
-                    aria-label={en ? `Badminton day ${label}` : `打羽球日 週${label}`}
-                    disabled={busy}
-                    onClick={() => toggleDay('badmintonDays', dayNum)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {badmintonDays.length > 0 && (
-            <div className="qpf-court-load" data-testid="court-load-fields">
-              <div className="qpf-court-intensity">
-                <span className="qpf-court-intensity-label">
-                  {en ? 'Court intensity' : '打球強度'}
-                </span>
-                <div className="qpf-pill-group" role="group" aria-label={en ? 'Court intensity' : '打球強度'}>
-                  {COURT_INTENSITIES.map(item => {
-                    const active = context.badmintonIntensity === item.value;
-                    return (
-                      <button
-                        key={item.value}
-                        type="button"
-                        className="qpf-court-pill"
-                        aria-pressed={active}
-                        disabled={busy}
-                        onClick={() => updateContext({ badmintonIntensity: active ? 'unknown' : item.value })}
-                      >
-                        {en ? item.en : item.zh}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <label className="qpf-court-mins">
-                <span>{en ? 'Session (min)' : '單次時長（分）'}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="360"
-                  placeholder="90"
-                  disabled={busy}
-                  value={context.badmintonMinutes ?? ''}
-                  onChange={event => updateContext({ badmintonMinutes: event.target.value })}
-                />
-              </label>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Card 2: Session Time & Focus */}
-      <section className="qpf-card" data-testid="quick-plan-focus">
-        <div className="qpf-card-head">
-          <h3 className="qpf-card-title">
-            <Target size={16} aria-hidden="true" />
-            {en ? 'Session Time & Focus' : '每次時間與訓練重點'}
-          </h3>
-        </div>
-
-        <div>
-          <p className="qpf-sublabel">
-            <span>{en ? 'Daily conditioning limit' : '每次體能時間上限'}</span>
-          </p>
-          <div className="qpf-time-row" role="group" aria-label={en ? 'Daily duration' : '每次時間'}>
-            {[15, 20, 30, 45].map(minutes => (
-              <button
-                key={minutes}
-                type="button"
-                data-testid={`coach-time-${minutes}`}
-                className="qpf-pill"
-                aria-pressed={Number(profile?.time) === minutes}
-                disabled={busy}
-                onClick={() => onUpdateProfile('time', String(minutes))}
-              >
-                {minutes} {en ? 'min' : '分'}
-              </button>
-            ))}
-            <label className="qpf-custom-time">
-              <input
-                type="number"
-                min="5"
-                max="240"
-                disabled={busy}
-                value={profile?.time ?? ''}
-                aria-label={en ? 'Custom minutes' : '自訂分鐘'}
-                aria-invalid={!timeValid}
-                onChange={event => onUpdateProfile('time', event.target.value)}
-              />
-              <span>{en ? 'min' : '分'}</span>
-            </label>
-          </div>
-          {!timeValid && (
-            <p className="qpf-alert mt-2" role="alert">
-              {en ? 'Enter a duration between 5 and 240 minutes.' : '請輸入 5 至 240 分鐘的訓練時間。'}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <p className="qpf-sublabel">
-            <span>{en ? 'Training focus' : '訓練重點'}</span>
-          </p>
-          <div className="qpf-focus-grid" role="group" aria-label={en ? 'Training focus' : '訓練重點'}>
-            {FOCUS_OPTIONS.map(option => {
-              const active = (profile?.focus || 'balanced') === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  data-testid={`focus-card-${option.value}`}
-                  className="qpf-choice-card"
-                  aria-pressed={active}
-                  disabled={busy}
-                  onClick={() => onUpdateProfile('focus', option.value)}
-                >
-                  <strong>{en ? option.enTitle : option.zhTitle}</strong>
-                  <span>{en ? option.enDesc : option.zhDesc}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div>
-          <p className="qpf-sublabel">
-            <span>{en ? 'Priority areas (optional, multi-select)' : '想加強部位（選填，可複選）'}</span>
-            {targetRegions.length > 0 && (
-              <span className="inline-flex items-center gap-2">
-                <span className="qpf-count-pill">
-                  {en ? `${targetRegions.length} selected` : `已選 ${targetRegions.length} 項`}
-                </span>
-                <button
-                  type="button"
-                  className="qpf-inline-link"
-                  disabled={busy}
-                  onClick={() => updateContext({ targetRegions: [] })}
-                >
-                  {en ? 'Clear' : '清除'}
-                </button>
-              </span>
-            )}
-          </p>
-          <p className="text-xs text-slate-500 mt-0 mb-2 leading-relaxed">
-            {en
-              ? 'Select as many as you like — Coach will prioritize and rotate them based on your recent progress, body metrics, and recovery status.'
-              : '可自由複選多個部位；教練會綜合你的近期進度、體態與身體狀態做取捨與輪替，不會硬塞超時。'}
-          </p>
-          <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Priority areas' : '想加強部位'}>
-            {QUICK_TARGET_REGIONS.map(region => {
-              const selected = targetRegions.includes(region);
-              return (
-                <button
-                  key={region}
-                  type="button"
-                  data-target-region={region}
-                  className="qpf-chip"
-                  aria-pressed={selected}
-                  disabled={busy}
-                  onClick={() => toggleRegion('targetRegions', region, MAX_TARGET_REGIONS)}
-                >
-                  {t(`targetRegions_${region}`)}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            data-testid="more-target-regions-toggle"
-            className="qpf-more-toggle"
-            aria-expanded={showMoreTargets}
-            disabled={busy}
-            onClick={() => setShowMoreTargets(prev => !prev)}
-          >
-            <ChevronDown
-              size={15}
-              style={{ transform: showMoreTargets ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
-              aria-hidden="true"
-            />
-            {en ? 'More specific & badminton areas' : '更多羽球細分與功能部位'}
-            {detailedSelectedCount > 0 && ` (${detailedSelectedCount})`}
-          </button>
-
-          {showMoreTargets && (
-            <div className="qpf-subtargets">
-              {extraTargetGroups.map(group => (
-                <div key={group.key}>
-                  <p className="qpf-subtarget-group-title">{group.title}</p>
-                  <div className="qpf-chip-wrap">
-                    {group.regions.map(region => {
-                      const selected = targetRegions.includes(region);
-                      return (
-                        <button
-                          key={region}
-                          type="button"
-                          data-target-region={region}
-                          className="qpf-chip"
-                          aria-pressed={selected}
-                          disabled={busy}
-                          onClick={() => toggleRegion('targetRegions', region, MAX_TARGET_REGIONS)}
-                        >
-                          {t(`targetRegions_${region}`)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Card 3: Recent Body Status */}
-      <section className="qpf-card" data-testid="quick-plan-body">
-        <div className="qpf-card-head">
-          <h3 className="qpf-card-title">
-            <HeartPulse size={16} aria-hidden="true" />
-            {en ? 'Recent Body Status' : '最近身體狀態'}
-          </h3>
-        </div>
-
-        <div className="qpf-mood-grid" role="group" aria-label={en ? 'Recent body status' : '最近身體狀態'}>
-          {BODY_MOOD_OPTIONS.map(option => {
-            const active = bodyMood === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                data-testid={`body-mood-${option.value}`}
-                className={`qpf-mood-card ${option.value === 'care' ? 'is-care' : ''}`}
-                aria-pressed={active}
-                disabled={busy}
-                onClick={() => updateContext(prev => applyBodyMood(prev, option.value))}
-              >
-                <strong>{en ? option.enTitle : option.zhTitle}</strong>
-                <span>{en ? option.enDesc : option.zhDesc}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {bodyMood !== 'normal' && (
-          <div className="qpf-body-details">
-            <div>
-              <p className="qpf-sublabel">
-                <span>{en ? 'Tight areas (max 2)' : '緊繃部位（選填，最多 2 項）'}</span>
-              </p>
-              <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Tight areas' : '緊繃部位'}>
-                {STIFFNESS_REGIONS.map(region => {
-                  const selected = stiffnessRegions.includes(region);
-                  const disabled = busy || (!selected && stiffnessRegions.length >= 2);
-                  return (
-                    <button
-                      key={region}
-                      type="button"
-                      className="qpf-chip"
-                      aria-pressed={selected}
-                      disabled={disabled}
-                      onClick={() => toggleRegion('stiffnessRegions', region, 2)}
-                    >
-                      {t(`stiffnessRegions_${region}`)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <p className="qpf-sublabel">
-                <span>{en ? 'Sore areas (max 2)' : '痠痛部位（選填，最多 2 項）'}</span>
-              </p>
-              <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Sore areas' : '痠痛部位'}>
-                {SORENESS_REGIONS.map(region => {
-                  const selected = sorenessRegions.includes(region);
-                  const disabled = busy || (!selected && sorenessRegions.length >= 2);
-                  return (
-                    <button
-                      key={region}
-                      type="button"
-                      className="qpf-chip"
-                      aria-pressed={selected}
-                      disabled={disabled}
-                      onClick={() => toggleRegion('sorenessRegions', region, 2)}
-                    >
-                      {t(`sorenessRegions_${region}`)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <p className="qpf-status-hint" role="status">
-              {bodyMood === 'care'
-                ? (en
-                  ? 'Protective mode active: avoiding heavy load & high impact, prioritizing safe mobility and joint stability.'
-                  : '將採保守防護模式，避開高衝擊與高負荷動作，優先安排安全活動度與關節穩定。')
-                : (en
-                  ? 'Recovery-aware mode: moderating main strength volume and pairing extra mobility for tight areas.'
-                  : '將適度減量主項負荷，並優先補足緊繃部位的活動度與恢復伸展。')}
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* Card 4: Note for Coach */}
-      <section className="qpf-card" data-testid="quick-plan-note">
-        <div className="qpf-card-head">
-          <h3 className="qpf-card-title">
-            <MessageSquare size={16} aria-hidden="true" />
-            {en ? 'Note for Coach (Optional)' : '想跟教練說的話（選填）'}
-          </h3>
-        </div>
-
-        <textarea
-          data-testid="quick-plan-message"
-          className="qpf-textarea"
-          rows={2}
-          maxLength={2000}
-          disabled={busy}
-          value={message}
-          onChange={event => handleMessageChange(event.target.value)}
-          placeholder={en
-            ? 'e.g. Want more explosive footwork, shoulder feels slightly tight...'
-            : '例如：想加強下肢爆發、肩膀微緊少過頭推、這週想輕鬆一點…'}
-          aria-label={en ? 'Note for Coach' : '想跟教練說的話'}
-        />
-
-        <div className="qpf-quick-chips" role="group" aria-label={en ? 'Quick note suggestions' : '快速填入建議'}>
-          {(en ? QUICK_NOTE_CHIPS.en : QUICK_NOTE_CHIPS.zh).map(phrase => {
-            const active = String(message || '').includes(phrase);
-            return (
-              <button
-                key={phrase}
-                type="button"
-                className="qpf-quick-chip"
-                aria-pressed={active}
-                disabled={busy}
-                onClick={() => toggleQuickNote(phrase)}
-              >
-                {phrase}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Card 5: Advanced Customization (collapsed by default) */}
-      <details className="qpf-advanced" data-testid="quick-plan-advanced">
+      {/* Collapsible Top Bar: My Fixed Schedule & Conditions */}
+      <details
+        ref={fixedScheduleRef}
+        data-testid="quick-plan-fixed-schedule"
+        className="qpf-fixed-schedule"
+      >
         <summary>
-          <div className="qpf-advanced-head">
-            <span className="qpf-advanced-title">
+          <div className="qpf-fixed-head">
+            <span className="qpf-fixed-title">
               <SlidersHorizontal size={15} aria-hidden="true" />
-              {en ? 'Advanced customization' : '進階客製'}
+              {en ? 'My fixed schedule & conditions' : '我的固定排程與條件'}
             </span>
-            <ChevronDown size={17} className="qpf-advanced-chevron" aria-hidden="true" />
+            <span className="qpf-fixed-cue">
+              {en ? 'Edit' : '調整'}
+              <ChevronDown size={16} className="qpf-fixed-chevron" aria-hidden="true" />
+            </span>
           </div>
-          <div className="qpf-advanced-chips">
-            {advancedChips.map(chip => (
+          <div className="qpf-fixed-chips">
+            {fixedChips.map(chip => (
               <span key={chip} className="qpf-summary-chip">{chip}</span>
             ))}
           </div>
         </summary>
 
-        <div className="qpf-advanced-body">
-          {/* 1. Daily Must-Haves (AI mode) */}
+        <div className="qpf-fixed-body">
+          {/* a) Weekly Schedule */}
+          <div className="qpf-fixed-section" data-testid="quick-plan-schedule">
+            <div className="qpf-day-row" data-testid="training-days">
+              <div className="qpf-sublabel">
+                <span>{en ? 'Fitness training days' : '體能訓練日'}</span>
+                <span className={`qpf-count-pill ${trainingDays.length ? '' : 'is-muted'}`}>
+                  {trainingDays.length
+                    ? (en ? `${trainingDays.length}d / wk` : `每週 ${trainingDays.length} 天`)
+                    : (en ? 'None' : '未選')}
+                </span>
+              </div>
+              <div className="qpf-day-grid" role="group" aria-label={en ? 'Fitness training days' : '體能訓練日'}>
+                {dayLabels.map((label, index) => {
+                  const dayNum = index + 1;
+                  const active = trainingDays.includes(dayNum);
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      className="qpf-day-tile is-training"
+                      aria-pressed={active}
+                      aria-label={en ? `Fitness day ${label}` : `體能訓練日 週${label}`}
+                      disabled={busy}
+                      onClick={() => toggleDay('trainingDays', dayNum)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="qpf-day-row" data-testid="badminton-days">
+              <div className="qpf-sublabel">
+                <span>{en ? 'Badminton court days' : '打羽球日'}</span>
+                <span className={`qpf-count-pill ${badmintonDays.length ? 'is-court' : 'is-muted'}`}>
+                  {badmintonDays.length
+                    ? (en ? `${badmintonDays.length}d / wk` : `每週 ${badmintonDays.length} 天`)
+                    : (en ? 'None' : '未選')}
+                </span>
+              </div>
+              <div className="qpf-day-grid" role="group" aria-label={en ? 'Badminton court days' : '打羽球日'}>
+                {dayLabels.map((label, index) => {
+                  const dayNum = index + 1;
+                  const active = badmintonDays.includes(dayNum);
+                  return (
+                    <button
+                      key={dayNum}
+                      type="button"
+                      className="qpf-day-tile is-court"
+                      aria-pressed={active}
+                      aria-label={en ? `Badminton day ${label}` : `打羽球日 週${label}`}
+                      disabled={busy}
+                      onClick={() => toggleDay('badmintonDays', dayNum)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {badmintonDays.length > 0 && (
+              <div className="qpf-court-load" data-testid="court-load-fields">
+                <div className="qpf-court-intensity">
+                  <span className="qpf-court-intensity-label">
+                    {en ? 'Court intensity' : '打球強度'}
+                  </span>
+                  <div className="qpf-pill-group" role="group" aria-label={en ? 'Court intensity' : '打球強度'}>
+                    {COURT_INTENSITIES.map(item => {
+                      const active = context.badmintonIntensity === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          className="qpf-court-pill"
+                          aria-pressed={active}
+                          disabled={busy}
+                          onClick={() => updateContext({ badmintonIntensity: active ? 'unknown' : item.value })}
+                        >
+                          {en ? item.en : item.zh}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <label className="qpf-court-mins">
+                  <span>{en ? 'Session (min)' : '單次時長（分）'}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="360"
+                    placeholder="90"
+                    disabled={busy}
+                    value={context.badmintonMinutes ?? ''}
+                    onChange={event => updateContext({ badmintonMinutes: event.target.value })}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* b) Daily Must-Haves (AI mode only) */}
           {plannerMode === 'ai' && (
-            <div className="qpf-adv-section">
+            <div className="qpf-fixed-section">
               <div className="period-daily-required" data-testid="period-daily-required">
                 <div className="period-daily-required-head">
                   <span className="period-daily-required-title">
@@ -1055,34 +585,33 @@ export default function QuickPlanForm({
             </div>
           )}
 
-          {/* 2. Weekly Exercise Choices */}
-          <div className="qpf-adv-section">
-            <details data-testid="coach-exercise-options" className="qpf-subdetails">
-              <summary>
-                <span>{en ? 'Specific movements to include' : '本週指定想排入的動作'}</span>
-                <span className={`qpf-count-pill ${weeklyExerciseIds.length ? '' : 'is-muted'}`}>
-                  {weeklyExerciseIds.length
-                    ? (en ? `${weeklyExerciseIds.length} selected` : `已選 ${weeklyExerciseIds.length} 項`)
-                    : (en ? 'Optional' : '選填')}
-                </span>
-              </summary>
-              <div className="qpf-subdetails-body">
-                <WeeklyExerciseChoices
-                  t={t}
-                  lang={lang}
-                  context={context}
-                  focus={profile?.focus || 'balanced'}
-                  exercises={exercises}
-                  available={available}
-                  onToggle={onToggleWeekly}
-                  disabled={busy}
-                />
+          {/* Legacy weekly exercise picks: removable chips only if user already has saved selections */}
+          {weeklyExerciseIds.length > 0 && (
+            <div className="qpf-fixed-section" data-testid="legacy-weekly-choices">
+              <p className="qpf-sublabel">
+                <span>{en ? 'Pinned weekly movements' : '已指定的每週動作'}</span>
+                <span className="qpf-count-pill">{weeklyExerciseIds.length}</span>
+              </p>
+              <div className="period-daily-required-chips">
+                {weeklyExerciseIds.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={busy}
+                    className="period-daily-chip"
+                    onClick={() => onToggleWeekly?.(id)}
+                    aria-label={en ? `Remove ${exercises[id]?.name || id}` : `移除已指定動作 ${exercises[id]?.name || id}`}
+                  >
+                    <span>{exercises[id]?.name || id}</span>
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                ))}
               </div>
-            </details>
-          </div>
+            </div>
+          )}
 
-          {/* 3. Upcoming Competition Date */}
-          <div className="qpf-adv-section">
+          {/* c) Upcoming Competition Date */}
+          <div className="qpf-fixed-section">
             <p className="qpf-sublabel">
               <span>{en ? 'Upcoming competition date (optional)' : '近期比賽日期（選填）'}</span>
             </p>
@@ -1107,110 +636,404 @@ export default function QuickPlanForm({
             </div>
           </div>
 
-          {/* 4. Synced Library Equipment & Partner */}
-          <div className="qpf-adv-section">
-            <div className="qpf-equipment-summary">
-              <span>
-                <strong>{en ? 'Synced equipment:' : '已同步動作庫器材：'}</strong>{' '}
-                {equipment.length
-                  ? equipment.map(item => t(`equipment_${item}`)).join('、')
-                  : t('equipment_bodyweight')}
-                {' · '}
-                {context.partnerAvailable
-                  ? (en ? 'With partner' : '有搭檔')
-                  : (en ? 'Solo' : '單人訓練')}
-              </span>
-              <button
-                type="button"
-                className="qpf-inline-link"
-                disabled={busy}
-                onClick={() => setShowEquipmentEditor(prev => !prev)}
-              >
-                {showEquipmentEditor
-                  ? (en ? 'Done' : '收起')
-                  : (en ? 'Edit equipment' : '調整器材與搭檔')}
-              </button>
-            </div>
-            {showEquipmentEditor && (
-              <div className="space-y-3">
-                <div className="qpf-equipment-grid">
-                  {EQUIPMENT.map(item => {
-                    const checked = equipment.includes(item);
-                    return (
-                      <label
-                        key={item}
-                        className={`qpf-equipment-item ${checked ? 'is-checked' : ''}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={busy}
-                          onChange={() => toggleEquipment(item)}
-                        />
-                        <span>{t(`equipment_${item}`)}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <label className="flex items-center gap-2 text-sm min-h-11 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={context.partnerAvailable === true}
-                    disabled={busy}
-                    onChange={event => updateContext({ partnerAvailable: event.target.checked })}
-                  />
-                  <span>{t('partnerAvailableLabel')}</span>
-                </label>
-                <p className="text-xs text-slate-500 m-0">
-                  {en
-                    ? 'Changes here automatically sync with your Library equipment settings. Bodyweight is always available.'
-                    : '此處調整會與動作庫的器材設定自動同步；徒手動作永遠可用。'}
-                </p>
+          {/* d) Synced Equipment & Partner (Read-only summary + Library link) */}
+          <div className="qpf-fixed-section">
+            <div className="qpf-readonly-row">
+              <div className="qpf-readonly-copy">
+                <strong>{en ? 'Synced equipment & partner' : '已同步動作庫器材與搭檔'}</strong>
+                <span>
+                  {equipment.length
+                    ? equipment.map(item => t(`equipment_${item}`)).join('、')
+                    : t('equipment_bodyweight')}
+                  {' · '}
+                  {context.partnerAvailable
+                    ? (en ? 'With partner' : '有搭檔')
+                    : (en ? 'Solo' : '單人訓練')}
+                </span>
               </div>
-            )}
+              {onOpenLibrary && (
+                <button
+                  type="button"
+                  data-testid="quick-plan-open-library"
+                  className="qpf-nav-btn"
+                  disabled={busy}
+                  onClick={onOpenLibrary}
+                >
+                  {en ? 'Edit in Library' : '前往動作庫調整'}
+                  <ExternalLink size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* 5. AI Model & Key Advanced Options */}
+          {/* e) AI Model & Settings (AI mode only, Read-only summary + Settings link) */}
           {plannerMode === 'ai' && (
-            <div className="qpf-adv-section">
-              <p className="qpf-sublabel">
-                <span>{en ? 'AI model & key options' : 'AI 模型與金鑰進階選項'}</span>
-              </p>
-              <div className="qpf-model-row">
-                <label className="text-xs flex items-center gap-2 font-medium">
-                  <span>{en ? 'Model' : '模型'}</span>
-                  <select
-                    data-testid="period-ai-model"
+            <div className="qpf-fixed-section">
+              <div className="qpf-readonly-row">
+                <div className="qpf-readonly-copy">
+                  <strong>
+                    {en ? `AI model: ${activeModelLabel}` : `目前模型：${activeModelLabel}`}
+                  </strong>
+                  <span>
+                    {en
+                      ? 'Sends your preferences, eligible exercises, and de-identified 28-day summary to Google Gemini.'
+                      : 'AI 排課會傳送本次條件、符合資格的動作清單與近 28 天去識別化訓練摘要至 Google Gemini。'}
+                  </span>
+                </div>
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    data-testid="quick-plan-open-settings"
+                    className="qpf-nav-btn"
                     disabled={busy}
-                    value={model}
-                    onChange={event => onSelectModel?.(event.target.value)}
+                    onClick={onOpenSettings}
                   >
-                    {availableModels.map(item => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </select>
-                </label>
-                {aiMember?.active && (
-                  <label className="text-xs flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={preferOwnKey}
-                      disabled={busy}
-                      onChange={event => onTogglePreferOwnKey?.(event.target.checked)}
-                    />
-                    <span>{en ? 'Use my own API key instead' : '改用我自己本機的 Google API Key'}</span>
-                  </label>
+                    {en ? 'Model & Key Settings' : '前往設定調整模型與金鑰'}
+                    <ExternalLink size={14} aria-hidden="true" />
+                  </button>
                 )}
               </div>
-              <p className="text-xs text-slate-500 m-0">
-                {en
-                  ? 'AI planning sends your preferences, eligible exercise list and de-identified 28-day training summary to Google Gemini.'
-                  : 'AI 排課會將本次條件、符合資格的動作清單與近 28 天去識別化訓練摘要傳送至 Google Gemini。'}
-              </p>
             </div>
           )}
         </div>
       </details>
+
+      {/* Decision 1: Plan Length */}
+      <section className="qpf-card" data-testid="quick-plan-range">
+        <div className="qpf-card-head">
+          <h3 className="qpf-card-title">
+            <span className="qpf-step-num" aria-hidden="true">1</span>
+            <Calendar size={16} aria-hidden="true" />
+            {en ? 'Plan Length' : '規劃期間'}
+          </h3>
+        </div>
+
+        <div className="qpf-range-row">
+          <div className="qpf-pill-group" role="group" aria-label={en ? 'Plan length presets' : '快速選擇天數'}>
+            {[7, 14, 28].map(days => (
+              <button
+                key={days}
+                type="button"
+                data-testid={`range-preset-${days}`}
+                className="qpf-pill"
+                aria-pressed={rangeValid && rangeDays === days}
+                disabled={busy}
+                onClick={() => onChangeRange(presetRangeDates(range?.from, days, today))}
+              >
+                {days} {en ? 'days' : '天'}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-testid="range-custom-toggle"
+            className="qpf-custom-date-toggle"
+            aria-expanded={showCustomDates || !rangeValid}
+            disabled={busy}
+            onClick={() => setShowCustomDates(prev => !prev)}
+          >
+            {en ? 'Custom dates' : '自訂日期'}
+          </button>
+        </div>
+
+        {rangeValid ? (
+          <div className="qpf-range-meta" role="status">
+            <span>
+              {formatShortDate(range.from)} – {formatShortDate(range.to)} · {rangeDays} {en ? 'days' : '天'}
+            </span>
+          </div>
+        ) : (
+          <p className="qpf-alert" role="alert">
+            {en
+              ? 'Choose valid dates: start today or later, end on or after start, max 28 days.'
+              : '請選擇今天起 1–28 天的有效日期範圍（結束日不可早於開始日）。'}
+          </p>
+        )}
+
+        {(showCustomDates || !rangeValid) && (
+          <div className="qpf-date-inputs">
+            <label>
+              <span>{en ? 'Start date' : '開始日期'}</span>
+              <input
+                type="date"
+                min={today}
+                value={range?.from || ''}
+                disabled={busy}
+                aria-invalid={!rangeValid}
+                onChange={event => onChangeRange({ ...range, from: event.target.value })}
+              />
+            </label>
+            <label>
+              <span>{en ? 'End date' : '結束日期'}</span>
+              <input
+                type="date"
+                min={range?.from || today}
+                value={range?.to || ''}
+                disabled={busy}
+                aria-invalid={!rangeValid}
+                onChange={event => onChangeRange({ ...range, to: event.target.value })}
+              />
+            </label>
+          </div>
+        )}
+      </section>
+
+      {/* Decision 2: Time & Focus */}
+      <section className="qpf-card" data-testid="quick-plan-focus">
+        <div className="qpf-card-head">
+          <h3 className="qpf-card-title">
+            <span className="qpf-step-num" aria-hidden="true">2</span>
+            <Target size={16} aria-hidden="true" />
+            {en ? 'Time & Focus' : '每次時間與訓練主軸'}
+          </h3>
+        </div>
+
+        <div>
+          <p className="qpf-sublabel">
+            <span>{en ? 'Daily conditioning limit' : '每次體能時間上限'}</span>
+          </p>
+          <div className="qpf-time-row" role="group" aria-label={en ? 'Daily duration' : '每次時間'}>
+            {[15, 20, 30, 45].map(minutes => (
+              <button
+                key={minutes}
+                type="button"
+                data-testid={`coach-time-${minutes}`}
+                className="qpf-pill"
+                aria-pressed={Number(profile?.time) === minutes}
+                disabled={busy}
+                onClick={() => onUpdateProfile('time', String(minutes))}
+              >
+                {minutes} {en ? 'min' : '分'}
+              </button>
+            ))}
+            <label className="qpf-custom-time">
+              <input
+                type="number"
+                min="5"
+                max="240"
+                disabled={busy}
+                value={profile?.time ?? ''}
+                aria-label={en ? 'Custom minutes' : '自訂分鐘'}
+                aria-invalid={!timeValid}
+                onChange={event => onUpdateProfile('time', event.target.value)}
+              />
+              <span>{en ? 'min' : '分'}</span>
+            </label>
+          </div>
+          {!timeValid && (
+            <p className="qpf-alert mt-2" role="alert">
+              {en ? 'Enter a duration between 5 and 240 minutes.' : '請輸入 5 至 240 分鐘的訓練時間。'}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <p className="qpf-sublabel">
+            <span>{en ? 'Training focus' : '訓練主軸'}</span>
+          </p>
+          <div className="qpf-focus-grid" role="group" aria-label={en ? 'Training focus' : '訓練主軸'}>
+            {FOCUS_OPTIONS.map(option => {
+              const active = (profile?.focus || 'balanced') === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-testid={`focus-card-${option.value}`}
+                  className="qpf-choice-card"
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => onUpdateProfile('focus', option.value)}
+                >
+                  <strong>{en ? option.enTitle : option.zhTitle}</strong>
+                  <span>{en ? option.enDesc : option.zhDesc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="qpf-optional-targets">
+          <div className="qpf-optional-toggle-row">
+            <button
+              type="button"
+              data-testid="more-target-regions-toggle"
+              className="qpf-more-toggle"
+              aria-expanded={showTargetRegions}
+              disabled={busy}
+              onClick={() => setShowTargetRegions(prev => !prev)}
+            >
+              <ChevronDown
+                size={15}
+                style={{ transform: showTargetRegions ? 'rotate(180deg)' : 'none', transition: 'transform 0.16s ease' }}
+                aria-hidden="true"
+              />
+              {en ? '+ Priority areas (optional)' : '＋ 指定加強部位（選填）'}
+              {targetRegions.length > 0 && (
+                <span className="qpf-count-pill">
+                  {en ? `${targetRegions.length} selected` : `已選 ${targetRegions.length} 項`}
+                </span>
+              )}
+            </button>
+            {targetRegions.length > 0 && (
+              <button
+                type="button"
+                className="qpf-clear-btn"
+                disabled={busy}
+                onClick={() => updateContext({ targetRegions: [] })}
+              >
+                {en ? 'Clear' : '清除'}
+              </button>
+            )}
+          </div>
+
+          {showTargetRegions && (
+            <div className="qpf-targets-drawer">
+              <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Priority areas' : '想加強部位'}>
+                {QUICK_TARGET_REGIONS.map(region => {
+                  const selected = targetRegions.includes(region);
+                  return (
+                    <button
+                      key={region}
+                      type="button"
+                      data-target-region={region}
+                      className="qpf-chip"
+                      aria-pressed={selected}
+                      disabled={busy}
+                      onClick={() => toggleTargetRegion(region)}
+                    >
+                      {t(`targetRegions_${region}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Decision 3: Body Status */}
+      <section className="qpf-card" data-testid="quick-plan-body">
+        <div className="qpf-card-head">
+          <h3 className="qpf-card-title">
+            <span className="qpf-step-num" aria-hidden="true">3</span>
+            <HeartPulse size={16} aria-hidden="true" />
+            {en ? 'Body Status' : '本週身體狀態'}
+          </h3>
+        </div>
+
+        <div className="qpf-mood-grid" role="group" aria-label={en ? 'Body status' : '本週身體狀態'}>
+          {BODY_MOOD_OPTIONS.map(option => {
+            const active = bodyMood === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                data-testid={`body-mood-${option.value}`}
+                className={`qpf-mood-card ${option.value === 'care' ? 'is-care' : ''}`}
+                aria-pressed={active}
+                disabled={busy}
+                onClick={() => updateContext(prev => applyBodyMood(prev, option.value))}
+              >
+                <strong>{en ? option.enTitle : option.zhTitle}</strong>
+                <span>{en ? option.enDesc : option.zhDesc}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {bodyMood !== 'normal' && (
+          <div className="qpf-body-details">
+            <div>
+              <p className="qpf-sublabel">
+                <span>
+                  {en
+                    ? `Areas needing care (optional, max ${MAX_CARE_REGIONS})`
+                    : `需要照顧的部位（選填，最多 ${MAX_CARE_REGIONS} 項）`}
+                </span>
+                {careRegions.length > 0 && (
+                  <span className="qpf-count-pill">
+                    {careRegions.length}/{MAX_CARE_REGIONS}
+                  </span>
+                )}
+              </p>
+              <div className="qpf-chip-wrap" role="group" aria-label={en ? 'Areas needing care' : '需要照顧的部位'}>
+                {CARE_REGIONS.map(item => {
+                  const selected = careRegions.includes(item.id);
+                  const disabled = busy || (!selected && careRegions.length >= MAX_CARE_REGIONS);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`care-region-${item.id}`}
+                      className="qpf-chip"
+                      aria-pressed={selected}
+                      disabled={disabled}
+                      onClick={() => updateContext(prev => toggleCareRegion(prev, item.id, bodyMood))}
+                    >
+                      {en ? item.en : item.zh}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <p className="qpf-status-hint" role="status">
+              {bodyMood === 'care'
+                ? (en
+                  ? 'Protective mode active: avoiding heavy load & high impact, prioritizing safe mobility and joint stability.'
+                  : '將採保守防護模式，避開高衝擊與高負荷動作，優先安排安全活動度與關節穩定。')
+                : (en
+                  ? 'Recovery-aware mode: moderating main strength volume and pairing extra mobility for tight areas.'
+                  : '將適度減量主項負荷，並優先補足緊繃部位的活動度與恢復伸展。')}
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* Decision 4: Note for AI Coach (AI mode only) */}
+      {plannerMode === 'ai' && (
+        <section className="qpf-card" data-testid="quick-plan-note">
+          <div className="qpf-card-head">
+            <h3 className="qpf-card-title">
+              <span className="qpf-step-num" aria-hidden="true">4</span>
+              <MessageSquare size={16} aria-hidden="true" />
+              {en ? 'Note for AI Coach (Optional)' : '給 AI 教練的補充（選填）'}
+            </h3>
+          </div>
+
+          <textarea
+            data-testid="quick-plan-message"
+            className="qpf-textarea"
+            rows={2}
+            maxLength={2000}
+            disabled={busy}
+            value={message}
+            onChange={event => onChangeMessage(event.target.value)}
+            placeholder={en
+              ? 'e.g. Want more explosive footwork, shoulder feels slightly tight...'
+              : '例如：想加強下肢爆發、肩膀微緊少過頭推、這週想輕鬆一點…'}
+            aria-label={en ? 'Note for AI Coach' : '給 AI 教練的補充'}
+          />
+
+          <div className="qpf-quick-chips" role="group" aria-label={en ? 'Quick note suggestions' : '快速填入建議'}>
+            {(en ? QUICK_NOTE_CHIPS.en : QUICK_NOTE_CHIPS.zh).map(phrase => {
+              const active = String(message || '').includes(phrase);
+              return (
+                <button
+                  key={phrase}
+                  type="button"
+                  className="qpf-quick-chip"
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => toggleQuickNote(phrase)}
+                >
+                  {phrase}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Bottom In-Flow Submit Bar */}
       <div className="quick-plan-submit-bar">

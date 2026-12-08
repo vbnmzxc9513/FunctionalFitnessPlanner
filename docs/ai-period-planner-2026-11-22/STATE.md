@@ -36,9 +36,22 @@
   - Added blue-bordered conversational refinement box (`ai-refine-box`) below `PeriodCoachReport` on AI previews so athletes can tweak drafts in place while retaining the locked 8-item dynamic warm-up, protected dates, and safety guards.
   - Verified via `npm run check` (ESLint clean, **335/335** unit tests including `aiCoachChat.test.js` and `aiMemberCoach.test.js`, Vite production build clean), `npm run build --prefix functions` (exports `['requestAiTrialPlan', 'requestMemberAiCoachReply', 'requestMemberAiPeriodChunk']`), and Puppeteer smoke `scripts/ai-coach-smoke.mjs` + `scripts/ai-period-planner-smoke.mjs` at **320px, 390px, and 1440px** (zero overflow, zero page errors).
 
-## Remaining operator actions (outside VM)
+- **Plan B AI planner refactor, `care` body-mood fix & shared AI auth/error extraction (2026-12-07)**:
+  - Fixed `body-mood-care` in `src/domain/quickPlanState.js` (+ `tests/unit/quickPlanState.test.js`): `applyBodyMood(ctx, 'care')` now sets `recoveryState: 'recover'` without overwriting `healthStatus` to `'restricted'` (unless already Library-restricted or clinical `healthNotes` exist), so Free Rules `generateTemplatePlan` produces valid non-empty recovery sessions and `manualPlanningExercises` stays non-empty; added unified `CARE_REGIONS` (5 regions, capped at 2) and `summarizeFixedSchedule`.
+  - Extracted shared `src/domain/aiErrors.js` (`DEFAULT_AI_MODELS`, `maskApiKey`, `formatAiError`, `tests/unit/aiErrors.test.js`) and `<AiAuthBar />` (`src/components/AiAuthBar.jsx`) reused across `QuickPlanForm.jsx`, `PeriodWorkspace.jsx`, and `AICoachDrawer.jsx`.
+  - Streamlined `src/components/QuickPlanForm.jsx`, `src/components/quick-plan-form.css`, `src/components/PeriodWorkspace.jsx`, and `src/App.jsx` to Plan B: 4-decision core fast form, collapsed-by-default `quick-plan-fixed-schedule` summary strip (`onAdjust(0)` expands it synchronously), `quick-plan-note` hidden in Free Rules, read-only synced equipment/model rows linking to Library/Settings (`quick-plan-open-library`, `quick-plan-open-settings`), and removal of the 3-layer nested `WeeklyExerciseChoices` accordion from the quick form.
+  - Streamlined `src/components/PeriodPlanPreview.jsx` & `src/components/PeriodPlanPreview.css`: weekly schedule agenda (`.period-agenda-week`) moved above the fold, followed by `ai-refine-box`, `PeriodCoachReport`, collapsed `preview-analytics-disclosure` wrapping lazy `PeriodAnalyticsCharts`, and collapsed `period-plan-conditions` (holding `CoachBrief`); saved overview & day detail views preserved.
+  - Deleted verified zero-reference legacy files `src/components/PlanningRange.jsx` and `src/components/WorkoutShare.jsx`.
+  - Updated Puppeteer smokes `scripts/ai-period-planner-smoke.mjs` and `scripts/ai-coach-smoke.mjs` for Plan B (direct `quick-plan-form`, collapsed fixed schedule, `body-mood-care` Free Rules recovery generation, SSE coach streaming + swap card apply, `coach-send-to-planner` -> prefilled `quick-plan-message` -> AI preview -> `ai-refine-box`).
+  - **Verification**:
+    - `npm run check`: **PASS** — ESLint 0 errors/0 warnings; **381/381** unit tests pass; Vite production build clean with lazy chunks preserved (`AiAuthBar` 13.70 kB, `AICoachDrawer` 12.77 kB, `PeriodAnalyticsCharts` 8.12 kB, `PeriodWorkspace` 102.56 kB, `markdown` 117.59 kB, `charts` 348.87 kB).
+    - `node scripts/ai-period-planner-smoke.mjs` & `node scripts/ai-coach-smoke.mjs` & `scripts/quick-single-day-smoke.mjs`: **PASS** at **320px, 390px, and 1440px** (0 overflow, 0 page errors, 0 unexpected external requests; mocked Gemini).
+    - `npm run test:integration:core` (Firebase Auth + Firestore emulators): **8/9** passed in batch run (`planShareDialog`, `savedWorkouts`, `assignmentSafety`, `usability-direct-day`, `exercise-browser-smoke`, `navigation-smoke`, `workout-planner-smoke`, `combo-local-operations-smoke`); 9th (`completion-feedback-smoke.mjs`) passed standalone (`zh` 157ms, `en` 183ms) after batch Chrome contention.
+
+## Remaining operator actions & gaps (outside VM)
 - Production Firebase deployment requires authenticated Firebase CLI on the project owner's machine:
   1. `npx firebase functions:secrets:set FITNESS_TRIAL_GEMINI_KEY --project myfitnessapp-c4aba`
   2. `npx firebase deploy --only firestore:rules,functions:requestMemberAiPeriodChunk,functions:requestMemberAiCoachReply --project myfitnessapp-c4aba`
   3. Create `aiMembers/{uid}` (`{ active: true, dailyLimit: 20 }`) in Firebase Console for designated members.
-- No live real-Gemini API call or live production Blaze deployment was executed from this sandbox.
+- No live real-Gemini API call, deployed Cloud Functions invocation, or live production Blaze deployment was executed from this sandbox.
+- Next optional phase: **Plan C** conversational planner unification (unifying AI Coach chat and period planning into a conversational flow).

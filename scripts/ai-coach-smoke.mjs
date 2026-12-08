@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import puppeteer from 'puppeteer';
 
 const port = Number(process.env.AI_COACH_SMOKE_PORT || 5218);
@@ -105,6 +106,48 @@ function buildMockChunkFromPrompt(prompt, isRefined) {
   };
 }
 
+const LOCKED_WARMUP_IDS = new Set([
+  'warmup_neck',
+  'warmup_shoulder',
+  'warmup_thoracic',
+  'warmup_hip',
+  'warmup_knee',
+  'warmup_ankle',
+  'warmup_wrist',
+  'warmup_core',
+]);
+
+function extractSwapPairFromSystemInstruction(systemText = '') {
+  const jsonStart = systemText.indexOf('{');
+  if (jsonStart < 0) return null;
+  try {
+    const snapshot = JSON.parse(systemText.slice(jsonStart));
+    const exercises = Array.isArray(snapshot?.activeSession?.exercises) ? snapshot.activeSession.exercises : [];
+    const routineIds = new Set(exercises.map(ex => ex?.id).filter(Boolean));
+    const swappable = exercises.find(ex => ex?.id && ex.phase !== 'warmup' && !LOCKED_WARMUP_IDS.has(ex.id));
+    if (!swappable) return null;
+
+    const catalog = snapshot?.eligibleCatalog && typeof snapshot.eligibleCatalog === 'object'
+      ? snapshot.eligibleCatalog
+      : {};
+    const catalogGroups = snapshot?.activeSession?.sessionType === 'recovery'
+      ? [catalog.mobility, ...Object.entries(catalog).filter(([key]) => key !== 'mobility').map(([, list]) => list)]
+      : Object.values(catalog);
+    for (const group of catalogGroups) {
+      if (!Array.isArray(group)) continue;
+      for (const entry of group) {
+        const candidateId = String(entry || '').split(':')[0].trim();
+        if (candidateId && candidateId !== swappable.id && !routineIds.has(candidateId) && !LOCKED_WARMUP_IDS.has(candidateId)) {
+          return { oldId: swappable.id, newId: candidateId };
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 let browser;
 try {
   for (let attempt = 0; attempt < 120; attempt += 1) {
@@ -112,10 +155,19 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
 
+  const resolveExecutablePath = () => {
+    if (process.env.PUPPETEER_EXECUTABLE_PATH) return process.env.PUPPETEER_EXECUTABLE_PATH;
+    try {
+      const bundled = puppeteer.executablePath();
+      if (bundled && existsSync(bundled)) return bundled;
+    } catch { /* fallback to system browser */ }
+    return ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+  };
+  const executablePath = resolveExecutablePath();
   const launchOptions = {
     headless: true,
     args: ['--no-sandbox'],
-    ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
+    ...(executablePath ? { executablePath } : {}),
   };
   browser = await puppeteer.launch(launchOptions);
 
@@ -123,15 +175,17 @@ try {
     const page = await browser.newPage();
     await page.setViewport({ width, height: 844 });
     const errors = [];
+    const externalRequests = [];
     let coachRequests = 0;
     let planRequests = 0;
     let refinedRequests = 0;
+    let emittedSwapPair = null;
     page.on('pageerror', err => errors.push(err.message));
 
     await page.setRequestInterception(true);
     page.on('request', req => {
       const url = req.url();
-      if (url.startsWith(`http://127.0.0.1:${port}/`)) {
+      if (url.startsWith(`http://127.0.0.1:${port}/`) || url.startsWith('data:') || url.startsWith('blob:')) {
         req.continue();
         return;
       }
@@ -147,7 +201,9 @@ try {
           });
           return;
         }
-        if (!url.includes(':generateContent')) {
+        const isGenerate = url.includes(':generateContent');
+        const isStream = url.includes(':streamGenerateContent');
+        if (!isGenerate && !isStream) {
           req.respond({
             status: 200,
             contentType: 'application/json',
@@ -183,9 +239,32 @@ try {
         coachRequests += 1;
         const turns = body?.contents || [];
         const lastUserText = turns.at(-1)?.parts?.[0]?.text || '';
-        const reply = turns.length === 1
-          ? `### 羽球體能教練回覆\n- 收到你的提問，我們先從穩定的八段動態暖身與核心控制開始。\n- 保持動作流暢與保留 2 次餘力！`
-          : `### 延伸建議\n- 針對你問的「${lastUserText.slice(0, 20)}」，建議球前以輕量動態啟動為主，重訓安排在非連續球日。`;
+        const systemText = body?.systemInstruction?.parts?.[0]?.text || '';
+        let reply;
+        if (turns.length === 1) {
+          const swapPair = extractSwapPairFromSystemInstruction(systemText);
+          emittedSwapPair = swapPair;
+          const swapLine = swapPair ? `\n[[SWAP:${swapPair.oldId}->${swapPair.newId}|減輕負荷並維持關節穩定]]` : '';
+          reply = `### 羽球體能教練回覆\n- 收到你的提問，我們先從穩定的八段動態暖身與核心控制開始。\n- 保持動作流暢與保留 2 次餘力！${swapLine}`;
+        } else {
+          reply = `### 延伸建議\n- 針對你問的「${lastUserText.slice(0, 20)}」，建議球前以輕量動態啟動為主，重訓安排在非連續球日。`;
+        }
+
+        if (isStream) {
+          const mid = Math.ceil(reply.length / 2);
+          const sse = [
+            `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: reply.slice(0, mid) }] } }] })}\n\n`,
+            `data: ${JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: reply.slice(mid) }] } }] })}\n\n`,
+          ].join('');
+          req.respond({
+            status: 200,
+            contentType: 'text/event-stream; charset=utf-8',
+            headers: { 'access-control-allow-origin': '*' },
+            body: sse,
+          });
+          return;
+        }
+
         req.respond({
           status: 200,
           contentType: 'application/json',
@@ -196,6 +275,7 @@ try {
         });
         return;
       }
+      externalRequests.push(url);
       req.abort();
     });
 
@@ -203,17 +283,19 @@ try {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle2' });
 
-    // 1. Verify persistent global AI Coach header button and open AI Coach from it
+    // 1. Verify persistent global AI Coach header button and Today entry, then open AI Coach
     await page.waitForSelector('[data-testid="global-ai-coach"]', { visible: true });
     await page.waitForSelector('[data-testid="open-ai-coach"]', { visible: true });
     await page.click('[data-testid="global-ai-coach"]');
     await page.waitForSelector('[data-testid="ai-coach-drawer"]', { visible: true });
+    await page.waitForSelector('[data-testid="coach-auth-status"]', { visible: true });
 
     // Verify zero overflow with drawer open
     const overflowDrawerOpen = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     assert.equal(overflowDrawerOpen, false, `Horizontal overflow with AI Coach drawer open at ${width}px`);
 
     // Inline API key save inside AI Coach drawer & masked key display
+    await page.waitForSelector('[data-testid="coach-inline-key-box"]', { visible: true });
     await page.waitForSelector('[data-testid="coach-inline-key-input"]', { visible: true });
     await page.type('[data-testid="coach-inline-key-input"]', 'AIzaCoachSmokeKey12345');
     await page.click('[data-testid="coach-inline-key-save"]');
@@ -222,12 +304,24 @@ try {
     assert.match(byokReadyText, /AIza…2345/);
     await page.waitForSelector('[data-testid="coach-clear-key"]', { visible: true });
 
-    // Click first quick prompt and verify rendered reply
+    // Click first quick prompt and verify rendered reply + actionable swap card
     await page.waitForSelector('[data-testid="coach-quick-prompt-review"]', { visible: true });
     await page.click('[data-testid="coach-quick-prompt-review"]');
     await page.waitForSelector('[data-testid="coach-msg-model"]', { visible: true });
     const firstReply = await page.$eval('[data-testid="coach-msg-model"]', el => el.textContent);
     assert.match(firstReply, /羽球體能教練回覆/);
+    assert.doesNotMatch(firstReply, /\[\[SWAP:/, `Expected raw SWAP tag stripped from visible reply at ${width}px`);
+
+    if (emittedSwapPair) {
+      const swapBtnSelector = `[data-testid="coach-swap-apply-${emittedSwapPair.oldId}-${emittedSwapPair.newId}"]`;
+      await page.waitForSelector('[data-testid="coach-swap-card"]', { visible: true });
+      await page.waitForSelector(swapBtnSelector, { visible: true });
+      await page.click(swapBtnSelector);
+      await page.waitForFunction(sel => {
+        const btn = document.querySelector(sel);
+        return Boolean(btn && btn.disabled && /已套用|Applied/.test(btn.textContent || ''));
+      }, {}, swapBtnSelector);
+    }
 
     // Send a follow-up message
     await page.type('[data-testid="coach-chat-input"]', '打球前一天可以做下肢重訓嗎？');
@@ -237,7 +331,7 @@ try {
     assert.match(secondReply, /延伸建議/);
     assert.equal(coachRequests, 2, `Expected 2 mocked coach requests at ${width}px`);
 
-    // Verify zero overflow with multi-turn messages
+    // Verify zero overflow with multi-turn messages & swap card
     const overflowDrawerChat = await page.evaluate(() => {
       const dialog = document.querySelector('[data-testid="ai-coach-drawer"]');
       return document.documentElement.scrollWidth > document.documentElement.clientWidth
@@ -245,38 +339,32 @@ try {
     });
     assert.equal(overflowDrawerChat, false, `Horizontal overflow in AI Coach chat at ${width}px`);
 
-    // Clear chat and verify quick prompts reappear
-    await page.click('[data-testid="coach-chat-clear"]');
-    await page.waitForSelector('[data-testid="coach-quick-prompts"]', { visible: true });
-
-    // Close drawer
-    await page.click('[data-testid="coach-drawer-close"]');
+    // 2. End-to-end "Send discussion to AI Planner" -> Plan B quick-plan-form (prefilled!) -> AI preview -> ai-refine-box
+    await page.waitForSelector('[data-testid="coach-send-to-planner"]', { visible: true });
+    await page.click('[data-testid="coach-send-to-planner"]');
     await page.waitForFunction(() => !document.querySelector('[data-testid="ai-coach-drawer"]'));
 
-    // 2. Navigate to Plan -> verify Plan AI Coach button -> Auto Plan -> AI Coach -> Preview -> Conversational Refinement
-    await page.evaluate(() => {
-      const buttons = [...document.querySelectorAll('nav button')];
-      const planBtn = buttons.find(btn => /課表|Plan/.test(btn.textContent));
-      if (planBtn) planBtn.click();
-    });
-    await page.waitForSelector('[data-testid="global-ai-coach"]', { visible: true });
-    await page.waitForSelector('[data-testid="open-auto-planner"]', { visible: true });
-    await page.click('[data-testid="open-auto-planner"]');
-    await page.waitForSelector('[data-testid="period-workspace"]');
-
-    // Continue from date range to questionnaire
-    await page.click('[data-testid="period-range-next"], .period-workspace button[type="submit"], .period-workspace .button-primary');
-    await page.waitForSelector('[data-testid="mode-ai"]', { visible: true });
-    await page.click('[data-testid="mode-ai"]');
+    await page.waitForSelector('[data-testid="period-workspace"]', { visible: true });
+    await page.waitForSelector('[data-testid="quick-plan-form"]', { visible: true });
+    const aiModePressed = await page.$eval('[data-testid="mode-ai"]', el => el.getAttribute('aria-pressed'));
+    assert.equal(aiModePressed, 'true', `Expected mode-ai active after coach-send-to-planner at ${width}px`);
     // Key was already saved inside AI Coach drawer, so BYOK should already be ready!
     await page.waitForSelector('[data-testid="period-byok-ready"]', { visible: true });
+    await page.waitForSelector('[data-testid="quick-plan-message"]', { visible: true });
+    const prefilledNote = await page.$eval('[data-testid="quick-plan-message"]', el => el.value.trim());
+    assert.ok(prefilledNote.length > 0, `Expected quick-plan-message prefilled from AI Coach discussion at ${width}px`);
+    assert.match(prefilledNote, /打球前一天可以做下肢重訓嗎|羽球體能教練回覆|延伸建議/);
 
-    await page.click('[data-testid="setup-next"]');
-    await page.click('[data-testid="setup-next"]');
+    const overflowPlannerHandoff = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    assert.equal(overflowPlannerHandoff, false, `Horizontal overflow on QuickPlanForm handoff at ${width}px`);
+
+    // Generate AI plan directly from Plan B single-page form
     await page.waitForSelector('[data-testid="plan-preview-create"]', { visible: true });
     await page.click('[data-testid="plan-preview-create"]');
 
-    // Wait for AI preview + refinement box
+    // Wait for AI preview + agenda + coach report + refinement box
+    await page.waitForSelector('[data-testid="period-plan-preview"]', { visible: true });
+    await page.waitForSelector('.period-agenda-week', { visible: true });
     await page.waitForSelector('[data-testid="period-coach-report"]', { visible: true });
     await page.waitForSelector('[data-testid="ai-refine-box"]', { visible: true });
 
@@ -293,12 +381,25 @@ try {
 
     const overflowRefine = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     assert.equal(overflowRefine, false, `Horizontal overflow on refined AI preview at ${width}px`);
+
+    // 3. Apply refined plan to exit immersive flow, then re-open AI Coach drawer from header to verify Clear & Close
+    await page.click('[data-testid="period-plan-apply"]');
+    await page.waitForSelector('[data-testid="global-ai-coach"]', { visible: true });
+    await page.click('[data-testid="global-ai-coach"]');
+    await page.waitForSelector('[data-testid="ai-coach-drawer"]', { visible: true });
+    await page.waitForSelector('[data-testid="coach-chat-clear"]', { visible: true });
+    await page.click('[data-testid="coach-chat-clear"]');
+    await page.waitForSelector('[data-testid="coach-quick-prompts"]', { visible: true });
+    await page.click('[data-testid="coach-drawer-close"]');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="ai-coach-drawer"]'));
+
+    assert.deepEqual(externalRequests, [], `Unexpected external requests at ${width}px: ${externalRequests.join(', ')}`);
     assert.deepEqual(errors, [], `Page errors at ${width}px: ${errors.join('; ')}`);
 
     await page.close();
   }
 
-  console.log('AI Coach & conversational refinement smoke passed at 320, 390, 1440px (0 overflow, 0 page errors)');
+  console.log('AI Coach, swap card, coach-to-planner Plan B handoff & refinement smoke passed at 320, 390, 1440px (0 overflow, 0 page errors)');
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

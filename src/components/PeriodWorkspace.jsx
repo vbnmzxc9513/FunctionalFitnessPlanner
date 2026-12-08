@@ -18,77 +18,8 @@ import { buildWeeklyChoiceReport } from '../domain/weeklyChoices.js';
 import { manualPlanningExercises } from '../domain/templatePlanner.js';
 import { auth } from '../services/firebase.js';
 import { periodQuestionnaireText } from '../i18n/period.js';
+import { DEFAULT_AI_MODELS, formatAiError } from '../domain/aiErrors.js';
 import './period-analytics.css';
-
-const DEFAULT_AI_MODELS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-];
-
-function aiErrorMessage(code, lang) {
-  const en = lang === 'en';
-  if (code === 'API_KEY_MISSING') {
-    return en
-      ? 'Enter your Google API Key above (or sign in with an active member account) to use AI planning.'
-      : '請先在上方貼上你的 Google API Key（或使用具會員權限的 Google 帳號登入），再啟動 AI 排課。';
-  }
-  if (code === 'API_KEY_INVALID') {
-    return en
-      ? 'Your Google API Key was rejected. Check the key or switch to the free rule planner.'
-      : 'Google API Key 驗證失敗，請確認金鑰是否正確，或改用免費規則排課。';
-  }
-  if (code === 'RATE_LIMITED') {
-    return en
-      ? 'Google API rate limit reached (429). Wait a moment and retry, or use the free rule planner.'
-      : '已達 Google API 頻率上限（429），請稍候重試或改用免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_NOT_ACTIVE') {
-    return en
-      ? 'Cloud member AI is not active for this account. You can still use your own Google API Key or the free planner.'
-      : '此帳號目前未開通雲端會員 AI 權限，你仍可改用自己的 Google API Key 或免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_DAILY_LIMIT') {
-    return en
-      ? 'Today’s member cloud AI quota is full. Retry tomorrow, use your own API key, or use the free planner.'
-      : '今日會員雲端 AI 額度已達上限，可明天再試、改用個人 API Key 或免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_UNAVAILABLE') {
-    return en
-      ? 'Member cloud AI service is not available right now. Use your own API key or the free planner.'
-      : '會員雲端 AI 服務目前無法連線（請確認後端已部署），可改用個人 API Key 或免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_SIGN_IN_REQUIRED') {
-    return en
-      ? 'Please sign in with Google to use Member Cloud AI, or switch to your own API key / free planner.'
-      : '請先使用 Google 帳號登入以啟用會員雲端 AI，或改用個人 API Key／免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_FAILED') {
-    return en
-      ? 'The cloud AI model did not complete this request (it may be temporarily busy). Please retry or switch to Gemini 2.5 Flash / the free planner.'
-      : '雲端 AI 模型暫時未能完成回覆（可能過載或逾時），請重試一次、切換至 Gemini 2.5 Flash，或改用免費規則排課。';
-  }
-  if (code === 'AI_MEMBER_INVALID_INPUT') {
-    return en
-      ? 'The request exceeded the cloud AI input limit. Try shortening your notes or planning fewer weeks at once.'
-      : '送出的條件內容超出雲端 AI 上限，請精簡補充說明或縮短單次規劃天數後再試。';
-  }
-  if (code === 'AI_INVALID_JSON' || code === 'AI_INCOMPLETE_RESULT' || code === 'AI_EMPTY_RESPONSE' || code === 'AI_REQUEST_FAILED') {
-    return en
-      ? 'The AI model returned an incomplete response. Please retry or switch to Gemini 2.5 Flash.'
-      : 'AI 模型這次未完整回覆，請重試一次，或改選 Gemini 2.5 Flash。';
-  }
-  if (code === 'NETWORK_ERROR') {
-    return en
-      ? 'Network error while contacting Gemini. Check your connection and retry.'
-      : '連線至 Gemini 時發生網路錯誤，請檢查網路後重試。';
-  }
-  if (code === 'INVALID_PLANNING_RANGE') {
-    return en ? 'Choose your dates again.' : '日期範圍已變更，請重新選擇。';
-  }
-  return en
-    ? 'AI could not produce a valid plan within your safety and time limits. Retry or switch to the free rule planner.'
-    : 'AI 產出的課表未通過安全、暖身或時間上限檢查，請重試一次，或先改用免費規則排課。';
-}
 
 export default function PeriodWorkspace({
   uid,
@@ -98,7 +29,6 @@ export default function PeriodWorkspace({
   exercises,
   profile,
   setProfile,
-  available,
   onToggleWeekly,
   localPeriod,
   onLocalPeriod,
@@ -117,6 +47,8 @@ export default function PeriodWorkspace({
   onSelectModel,
   aiMember = { active: false, loaded: true },
   onSignIn,
+  onOpenLibrary,
+  onOpenSettings,
   onSaveWorkout,
   onShare,
   onEditWorkout,
@@ -146,8 +78,14 @@ export default function PeriodWorkspace({
 
   const [range, setRange] = useState(initialRange);
   const [stage, setStage] = useState(overview && !trimmedCoachNote ? 'overview' : 'questionnaire');
-  const [plannerMode, setPlannerMode] = useState(() => (trimmedCoachNote || readStorage(modeKey, 'template') === 'ai' ? 'ai' : 'template'));
+  const [explicitMode, setExplicitMode] = useState(() => {
+    if (trimmedCoachNote) return 'ai';
+    const saved = readStorage(modeKey, '');
+    return saved === 'ai' || saved === 'template' ? saved : null;
+  });
+  const plannerMode = explicitMode || (aiMember?.active || Boolean(String(apiKey || '').trim()) ? 'ai' : 'template');
   const [preferOwnKey, setPreferOwnKey] = useState(false);
+  const [forceOpenSchedule, setForceOpenSchedule] = useState(false);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [aiProgress, setAiProgress] = useState(null);
@@ -160,12 +98,13 @@ export default function PeriodWorkspace({
   if (trimmedCoachNote && trimmedCoachNote !== lastCoachNote) {
     setLastCoachNote(trimmedCoachNote);
     setMessage(trimmedCoachNote);
-    setPlannerMode('ai');
+    setExplicitMode('ai');
     setRange(previous => {
       try { return normalizePlanningRange(previous, today); } catch { return defaultPlanningRange(today); }
     });
     setPreview(null);
     setStage('questionnaire');
+    setForceOpenSchedule(false);
     setError('');
     setAiFailed(false);
   } else if (!trimmedCoachNote && lastCoachNote) {
@@ -183,7 +122,7 @@ export default function PeriodWorkspace({
 
   useBackNavigation(stage === 'preview' || (stage === 'questionnaire' && Boolean(onClose)), () => {
     if (busy) return;
-    if (stage === 'preview') { setStage('questionnaire'); return; }
+    if (stage === 'preview') { setForceOpenSchedule(false); setStage('questionnaire'); return; }
     if (stage === 'questionnaire') onClose?.();
   }, 30);
 
@@ -213,7 +152,7 @@ export default function PeriodWorkspace({
   }, [storageKey, rangeKey, range, profile, stage]);
 
   const switchMode = nextMode => {
-    setPlannerMode(nextMode);
+    setExplicitMode(nextMode);
     writeStorage(modeKey, nextMode);
     setError('');
     setAiFailed(false);
@@ -312,7 +251,7 @@ export default function PeriodWorkspace({
     if (busy) return;
     const effectiveMode = overrideMode || plannerMode;
     if (effectiveMode === 'ai' && !usingMemberProxy && !String(apiKey || '').trim()) {
-      setError(aiErrorMessage('API_KEY_MISSING', lang));
+      setError(formatAiError('API_KEY_MISSING', lang, 'period'));
       setAiFailed(true);
       return;
     }
@@ -390,6 +329,7 @@ export default function PeriodWorkspace({
       }
 
       if (id !== request.current || captured !== fingerprintRef.current) return;
+      setForceOpenSchedule(false);
       setPreview({
         ...result,
         profile: normalizedProfile,
@@ -404,7 +344,7 @@ export default function PeriodWorkspace({
       if (id !== request.current) return;
       if (effectiveMode === 'ai') {
         console.warn('[AI Period]', cause?.message || 'UNKNOWN');
-        setError(aiErrorMessage(cause?.message, lang));
+        setError(formatAiError(cause?.message, lang, 'period'));
         setAiFailed(true);
       } else {
         setError(
@@ -427,7 +367,7 @@ export default function PeriodWorkspace({
     const refinement = buildRefinementMessage(preview.sessions, feedback, lang, message);
     if (!refinement) return false;
     if (!usingMemberProxy && !String(apiKey || '').trim()) {
-      setError(aiErrorMessage('API_KEY_MISSING', lang));
+      setError(formatAiError('API_KEY_MISSING', lang, 'period'));
       setAiFailed(true);
       return false;
     }
@@ -492,7 +432,7 @@ export default function PeriodWorkspace({
       if (cause?.message === 'ABORTED' || controller.signal.aborted) return false;
       if (id !== request.current) return false;
       console.warn('[AI Period Refine]', cause?.message || 'UNKNOWN');
-      setError(aiErrorMessage(cause?.message, lang));
+      setError(formatAiError(cause?.message, lang, 'period'));
       setAiFailed(true);
       return false;
     } finally {
@@ -589,6 +529,7 @@ export default function PeriodWorkspace({
   const replan = () => {
     if (range.from < today) setRange(defaultPlanningRange(today));
     setPreview(null);
+    setForceOpenSchedule(false);
     setError('');
     setAiFailed(false);
     setStage('questionnaire');
@@ -710,8 +651,8 @@ export default function PeriodWorkspace({
             <h2>{en ? 'Plan your next training block' : '快速規劃下一段課表'}</h2>
             <p>
               {en
-                ? 'Set dates, weekly rhythm, and body status on one page — review before applying.'
-                : '一頁設定日期、排程與身體狀態，預覽確認後才會套用。'}
+                ? 'Make a few quick choices below — your fixed schedule & equipment stay synced above.'
+                : '完成下方幾個快速決定即可預覽；固定排程與器材已自動同步。'}
             </p>
           </header>
           <QuickPlanForm
@@ -721,7 +662,6 @@ export default function PeriodWorkspace({
             lang={lang}
             t={questionnaireT}
             exercises={exercises}
-            available={available}
             profile={profile}
             onUpdateProfile={update}
             onToggleWeekly={onToggleWeekly}
@@ -742,6 +682,9 @@ export default function PeriodWorkspace({
             preferOwnKey={preferOwnKey}
             onTogglePreferOwnKey={setPreferOwnKey}
             onSignIn={onSignIn}
+            onOpenLibrary={onOpenLibrary}
+            onOpenSettings={onOpenSettings}
+            forceOpenSchedule={forceOpenSchedule}
             dailyRequiredWarmup={dailyRequiredWarmup}
             dailyRequiredIds={dailyRequiredIds}
             aiEligible={aiEligible}
@@ -756,6 +699,7 @@ export default function PeriodWorkspace({
       {(stage === 'preview' || stage === 'overview') && preview && (
         <PeriodPlanPreview
           onAdjust={stage === 'preview' ? section => {
+            setForceOpenSchedule(section === 0);
             setPreview(null);
             setStage('questionnaire');
             requestAnimationFrame(() => {
@@ -773,7 +717,7 @@ export default function PeriodWorkspace({
           t={t}
           exercises={exercises}
           today={today}
-          onBack={stage === 'preview' ? () => { setStage('questionnaire'); window.scrollTo({ top: 0 }); } : undefined}
+          onBack={stage === 'preview' ? () => { setForceOpenSchedule(false); setStage('questionnaire'); window.scrollTo({ top: 0 }); } : undefined}
           onApply={stage === 'preview' ? apply : undefined}
           onRefine={stage === 'preview' ? refinePreview : undefined}
           onSaveWorkout={onSaveWorkout}
