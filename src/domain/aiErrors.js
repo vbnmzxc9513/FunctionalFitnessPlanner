@@ -56,9 +56,13 @@ const PERIOD_ERRORS = {
     en: 'The AI model returned an incomplete response. Please retry or switch to Gemini 2.5 Flash.',
     zh: 'AI 模型這次未完整回覆，請重試一次，或改選 Gemini 2.5 Flash。',
   },
+  AI_TIMEOUT: {
+    en: 'The AI request timed out (the model may be busy or the screen slept). Keep the screen awake and retry, or switch to Gemini 2.5 Flash / Free Rules.',
+    zh: 'AI 回應逾時（可能模型忙碌或手機休眠中斷），請保持螢幕開啟再重試一次，或改用 Gemini 2.5 Flash／免費規則排課。',
+  },
   NETWORK_ERROR: {
-    en: 'Network error while contacting Gemini. Check your connection and retry.',
-    zh: '連線至 Gemini 時發生網路錯誤，請檢查網路後重試。',
+    en: 'Network error while contacting Gemini. Check your connection, keep your screen awake on mobile, and retry.',
+    zh: '連線至 Gemini 時發生網路錯誤，請檢查網路並在手機上保持螢幕開啟後重試。',
   },
   INVALID_PLANNING_RANGE: {
     en: 'Choose your dates again.',
@@ -115,9 +119,13 @@ const COACH_ERRORS = {
     en: 'The coach returned an empty reply. Please try asking again.',
     zh: 'AI 教練這次沒有回傳內容，請再試一次。',
   },
+  AI_TIMEOUT: {
+    en: 'The AI Coach request timed out. Please check your connection and try again.',
+    zh: 'AI 教練回應逾時，請保持網路連線再試一次。',
+  },
   NETWORK_ERROR: {
-    en: 'Network error while reaching Gemini. Please check your connection and retry.',
-    zh: '連線至 Gemini 時發生網路錯誤，請檢查網路後重試。',
+    en: 'Network error while reaching Gemini. Please check your connection, keep your screen awake on mobile, and retry.',
+    zh: '連線至 Gemini 時發生網路錯誤，請檢查網路並在手機上保持螢幕開啟後重試。',
   },
   INVALID_PLANNING_RANGE: {
     en: 'Choose your dates again.',

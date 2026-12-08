@@ -20,6 +20,7 @@ const ALL_KNOWN_CODES = [
   'AI_INCOMPLETE_RESULT',
   'AI_EMPTY_RESPONSE',
   'AI_REQUEST_FAILED',
+  'AI_TIMEOUT',
   'NETWORK_ERROR',
   'INVALID_PLANNING_RANGE',
 ];
@@ -118,6 +119,29 @@ test('formatAiError preserves coach-specific wording and distinct empty-response
   );
   assert.match(formatAiError('UNKNOWN_ERROR', 'en', 'coach'), /AI Coach/);
   assert.match(formatAiError('UNKNOWN_ERROR', 'zh', 'coach'), /AI 教練回覆/);
+});
+
+test('formatAiError handles AI_TIMEOUT across zh/en and period/coach surfaces', () => {
+  assert.equal(
+    formatAiError('AI_TIMEOUT', 'zh', 'period'),
+    'AI 回應逾時（可能模型忙碌或手機休眠中斷），請保持螢幕開啟再重試一次，或改用 Gemini 2.5 Flash／免費規則排課。',
+  );
+  assert.equal(
+    formatAiError('AI_TIMEOUT', 'en', 'period'),
+    'The AI request timed out (the model may be busy or the screen slept). Keep the screen awake and retry, or switch to Gemini 2.5 Flash / Free Rules.',
+  );
+  assert.equal(
+    formatAiError('AI_TIMEOUT', 'zh', 'coach'),
+    'AI 教練回應逾時，請保持網路連線再試一次。',
+  );
+  assert.equal(
+    formatAiError('AI_TIMEOUT', 'en', 'coach'),
+    'The AI Coach request timed out. Please check your connection and try again.',
+  );
+  assert.match(formatAiError('NETWORK_ERROR', 'zh', 'period'), /保持螢幕開啟/);
+  assert.match(formatAiError('NETWORK_ERROR', 'en', 'period'), /screen awake/);
+  assert.match(formatAiError('NETWORK_ERROR', 'zh', 'coach'), /保持螢幕開啟/);
+  assert.match(formatAiError('NETWORK_ERROR', 'en', 'coach'), /screen awake/);
 });
 
 test('formatAiError guards against Object.prototype keys and non-string codes', () => {

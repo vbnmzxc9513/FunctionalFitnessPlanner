@@ -152,7 +152,9 @@ try {
           });
           return;
         }
-        if (!url.includes(':generateContent')) {
+        const isGenerate = url.includes(':generateContent');
+        const isStream = url.includes(':streamGenerateContent');
+        if (!isGenerate && !isStream) {
           req.respond({
             status: 200,
             contentType: 'application/json',
@@ -169,13 +171,27 @@ try {
         aiRequests += 1;
         const body = JSON.parse(req.postData() || '{}');
         const prompt = body?.contents?.[0]?.parts?.[0]?.text || '';
-        const mock = buildMockChunkFromPrompt(prompt);
+        const mockJson = JSON.stringify(buildMockChunkFromPrompt(prompt));
+        if (isStream) {
+          const mid = Math.ceil(mockJson.length / 2);
+          const sse = [
+            `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: mockJson.slice(0, mid) }] } }] })}\n\n`,
+            `data: ${JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: mockJson.slice(mid) }] } }] })}\n\n`,
+          ].join('');
+          req.respond({
+            status: 200,
+            contentType: 'text/event-stream; charset=utf-8',
+            headers: { 'access-control-allow-origin': '*' },
+            body: sse,
+          });
+          return;
+        }
         req.respond({
           status: 200,
           contentType: 'application/json',
           headers: { 'access-control-allow-origin': '*' },
           body: JSON.stringify({
-            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(mock) }] } }],
+            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: mockJson }] } }],
           }),
         });
         return;

@@ -351,9 +351,9 @@ export function buildAIPeriodChunkPrompt({
         ...(exercise.requiresPartner ? { requiresPartner: true } : {}),
         ...(exercise.shoulderLoaded ? { shoulderLoaded: true } : {}),
         ...(exercise.restrictionTags?.length ? { restrictionTags: exercise.restrictionTags } : {}),
-        starterDose: exercise.prescription
-          ? ['sets', 'value', 'unit', 'restSeconds', 'perSide'].map(key => exercise.prescription[key] ?? null)
-          : null,
+        ...(exercise.prescription
+          ? { starterDose: ['sets', 'value', 'unit', 'restSeconds', 'perSide'].map(key => exercise.prescription[key] ?? null) }
+          : {}),
         ...(specificTargets(id, exercise).length ? { trainingTargets: specificTargets(id, exercise) } : {}),
       },
     ]);
@@ -450,7 +450,7 @@ ${JSON.stringify({
    - 預設採八段動態拉伸暖身（不以 bf_A01 取代暖身），若學員明確手選 bf_A01 或 bf_I01–I04 可依時間與負荷納入 accessory／恢復有氧槽位。
 5. 時間控管：請直接加總所選候選動作的 estMin（含雙側、組間休息與轉換；若增減組數或加上準備組請依比例估算），務必安全落在各日 remainingMinutes 內且總時間不超過每日上限 ${dailyTime} 分鐘；估時會對每個階段無條件進位，請預留 2–3 分鐘安全緩衝，不足時減少組數或動作數，不硬塞。
 6. 劑量限制：sets 1–5 整數；value 為數字或範圍如 "8–10"（reps/seconds/breaths 上限 120，minutes 上限 ${dailyTime}）；restSeconds 0–300 整數；preparation 的 value reps/breaths 上限 8、seconds 上限 30。
-7. 每天提供非空 theme（當日重點）、concept（與羽球動作的動力鏈連結）、coachAdvice（與球日銜接與當日體感提醒）、warmupNote（說明暖身與主項銜接）、cooldownNote（說明收尾安排或省略原因）。
+7. 精簡文字以加速完整輸出：每天提供非空 theme（當日重點，<= 15字），且 concept（與羽球動作的動力鏈連結）、coachAdvice（與球日銜接與當日體感提醒）、warmupNote（說明暖身與主項銜接）、cooldownNote（說明收尾安排或省略原因）各限 **1 句精簡短句（<= 45字 / 約 18 英文詞）**，具體、溫暖、無冗詞，確保 JSON 快速且完整收尾。
 ${reportInstructions}${correctionBlock}
 【可用候選動作清單（ID 必須完全一致）】
 starterDose 格式為 [sets, value, unit, restSeconds, perSide]；estMin 為該 starterDose 的單動作預估分鐘數；parts 為主要肌群／部位；jumpContacts 為單次動作落地次數（須計入單日上限 24 次）。

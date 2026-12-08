@@ -38,7 +38,7 @@ async function readBoundedResponseJson(response, maxBytes = 200000) {
 async function callGeminiBounded({ prompt, model, schema }) {
   const isFlash = String(model || '').includes('flash');
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', signal: AbortSignal.timeout(isFlash ? 45000 : 52000),
+    method: 'POST', signal: AbortSignal.timeout(isFlash ? 38000 : 40000),
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey.value() },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],

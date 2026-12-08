@@ -131,8 +131,24 @@ export default function PeriodWorkspace({
     () => JSON.stringify({ uid, range, profile, exercises, localPeriod, history, today, lang, refreshToken }),
     [uid, range, profile, exercises, localPeriod, history, today, lang, refreshToken],
   );
-  const fingerprintRef = useRef(fingerprint);
-  useEffect(() => { fingerprintRef.current = fingerprint; }, [fingerprint]);
+  const activeProgress = busy ? aiProgress : null;
+  const [elapsedTick, setElapsedTick] = useState({ target: null, seconds: 0 });
+  const elapsedSeconds = activeProgress && elapsedTick.target === activeProgress
+    ? elapsedTick.seconds
+    : 0;
+
+  useEffect(() => {
+    if (!activeProgress) return undefined;
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedTick({
+        target: activeProgress,
+        seconds: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)),
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeProgress]);
+
   useEffect(() => () => {
     ++request.current;
     abortRef.current?.abort();
@@ -163,6 +179,7 @@ export default function PeriodWorkspace({
     ? DEFAULT_AI_MODELS
     : (models?.length ? models : DEFAULT_AI_MODELS);
   const activeModel = availableModels.some(item => item.id === model) ? model : availableModels[0].id;
+  const activeModelLabel = availableModels.find(item => item.id === activeModel)?.label || activeModel;
 
   const invokeChunk = async ({ prompt, includeReport, signal }) => {
     if (!usingMemberProxy) {
@@ -328,7 +345,7 @@ export default function PeriodWorkspace({
         result = { ...templateResult, recentSummary, source: 'template' };
       }
 
-      if (id !== request.current || captured !== fingerprintRef.current) return;
+      if (id !== request.current) return;
       setForceOpenSchedule(false);
       setPreview({
         ...result,
@@ -418,7 +435,7 @@ export default function PeriodWorkspace({
         callChunk: ({ prompt, includeReport }) => invokeChunk({ prompt, includeReport, signal: controller.signal }),
       });
 
-      if (id !== request.current || captured !== fingerprintRef.current) return false;
+      if (id !== request.current) return false;
       setPreview({
         ...result,
         profile: normalizedProfile,
@@ -633,6 +650,11 @@ export default function PeriodWorkspace({
               style={{ width: `${Math.round(((aiProgress.chunkIndex + 0.5) / aiProgress.totalChunks) * 100)}%` }}
             />
           </div>
+          <p className="text-xs font-medium text-sky-800 m-0" data-testid="period-ai-progress-meta">
+            {en
+              ? `${activeModelLabel} · ${elapsedSeconds}s elapsed`
+              : `${activeModelLabel} · 已等待 ${elapsedSeconds} 秒`}
+          </p>
           <p className="text-xs text-slate-500 m-0">
             {dailyRequiredWarmup
               ? (en
@@ -642,6 +664,13 @@ export default function PeriodWorkspace({
                 ? 'Designing custom warm-ups, applying your daily must-haves, and balancing badminton strength & mobility…'
                 : '正在為每日設計專屬暖身、套用每日必須動作，並平衡羽球各部位肌力與活動度…')}
           </p>
+          {elapsedSeconds >= 20 && (
+            <p className="text-xs text-sky-900 m-0" data-testid="period-ai-slow-hint">
+              {en
+                ? 'Generating — keep this tab awake so mobile browsers don’t pause the connection…'
+                : '模型生成中，請保持畫面開啟避免手機中斷連線…'}
+            </p>
+          )}
         </div>
       )}
 

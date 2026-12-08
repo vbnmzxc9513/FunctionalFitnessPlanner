@@ -86,8 +86,50 @@ async function getMemberCoachCallable() {
   return memberCoachCallable;
 }
 
-function mapMemberCallableError(error, signal) {
+export function raceWithSignalAndTimeout(promise, { signal, timeoutMs } = {}) {
+  if (signal?.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(new Error('ABORTED'));
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+
+    const cleanup = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(value);
+    };
+
+    const onAbort = () => finish(reject, new Error('ABORTED'));
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => finish(reject, new Error('AI_TIMEOUT')), timeoutMs);
+    }
+
+    Promise.resolve(promise).then(
+      value => finish(resolve, value),
+      error => finish(reject, error),
+    );
+  });
+}
+
+export function mapMemberCallableError(error, signal) {
   if (signal?.aborted || error?.message === 'ABORTED') return new Error('ABORTED');
+  if (error?.message === 'AI_TIMEOUT' || error?.code === 'functions/deadline-exceeded') {
+    return new Error('AI_TIMEOUT');
+  }
   const code = String(error?.message || '');
   const allowed = /^AI_MEMBER_(SIGN_IN_REQUIRED|NOT_ACTIVE|DAILY_LIMIT|INVALID_INPUT|FAILED|UNAVAILABLE)$/;
   if (allowed.test(code)) return new Error(code);
@@ -107,14 +149,20 @@ export async function requestMemberAiPeriodChunk({
   includeReport = false,
   model = 'gemini-2.5-flash',
   signal,
+  timeoutMs = 75000,
 } = {}) {
   if (signal?.aborted) throw new Error('ABORTED');
   if (!auth.currentUser || auth.currentUser.isAnonymous) {
     throw new Error('AI_MEMBER_SIGN_IN_REQUIRED');
   }
   try {
-    const callable = await getMemberCallable();
-    const { data } = await callable({ prompt, includeReport: !!includeReport, model });
+    const { data } = await raceWithSignalAndTimeout(
+      (async () => {
+        const callable = await getMemberCallable();
+        return callable({ prompt, includeReport: !!includeReport, model });
+      })(),
+      { signal, timeoutMs },
+    );
     if (signal?.aborted) throw new Error('ABORTED');
     if (!data || typeof data !== 'object') throw new Error('AI_EMPTY_RESPONSE');
     return data;
@@ -132,14 +180,20 @@ export async function requestMemberAiCoachReply({
   messages = [],
   model = 'gemini-2.5-flash',
   signal,
+  timeoutMs = 55000,
 } = {}) {
   if (signal?.aborted) throw new Error('ABORTED');
   if (!auth.currentUser || auth.currentUser.isAnonymous) {
     throw new Error('AI_MEMBER_SIGN_IN_REQUIRED');
   }
   try {
-    const callable = await getMemberCoachCallable();
-    const { data } = await callable({ systemContext, messages, model });
+    const { data } = await raceWithSignalAndTimeout(
+      (async () => {
+        const callable = await getMemberCoachCallable();
+        return callable({ systemContext, messages, model });
+      })(),
+      { signal, timeoutMs },
+    );
     if (signal?.aborted) throw new Error('ABORTED');
     const reply = typeof data?.reply === 'string' ? data.reply.trim() : '';
     if (!reply) throw new Error('AI_EMPTY_RESPONSE');

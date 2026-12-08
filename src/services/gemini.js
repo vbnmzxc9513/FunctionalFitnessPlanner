@@ -121,10 +121,107 @@ export function buildPeriodChunkSchema(includeReport = false) {
 }
 
 const FALLBACK_PLANNING_MODEL = 'gemini-2.5-flash';
-const NON_FALLBACK_ERRORS = new Set(['API_KEY_MISSING', 'API_KEY_INVALID', 'RATE_LIMITED', 'ABORTED', 'NETWORK_ERROR']);
+const NON_FALLBACK_ERRORS = new Set(['API_KEY_MISSING', 'API_KEY_INVALID', 'RATE_LIMITED', 'ABORTED']);
+const TRANSIENT_RETRY_ERRORS = new Set(['NETWORK_ERROR', 'AI_TIMEOUT']);
+const NON_STREAM_FALLBACK_ERRORS = new Set([
+  'API_KEY_MISSING',
+  'API_KEY_INVALID',
+  'RATE_LIMITED',
+  'ABORTED',
+  'NETWORK_ERROR',
+  'AI_TIMEOUT',
+]);
+
+export function withTimeoutSignal(userSignal, totalMs) {
+  const controller = new AbortController();
+  let didTimeout = false;
+  let timer = null;
+
+  if (userSignal?.aborted) {
+    controller.abort(userSignal.reason);
+    return {
+      signal: controller.signal,
+      timedOut: () => false,
+      cleanup: () => {},
+    };
+  }
+
+  const onUserAbort = () => {
+    controller.abort(userSignal?.reason);
+  };
+  userSignal?.addEventListener('abort', onUserAbort, { once: true });
+
+  if (Number.isFinite(totalMs) && totalMs > 0) {
+    timer = setTimeout(() => {
+      didTimeout = true;
+      controller.abort(new Error('AI_TIMEOUT'));
+    }, totalMs);
+  }
+
+  const cleanup = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    userSignal?.removeEventListener('abort', onUserAbort);
+  };
+
+  return {
+    signal: controller.signal,
+    timedOut: () => didTimeout,
+    cleanup,
+  };
+}
+
+function raceWithAbort(promise, signal, timedOut, userSignal) {
+  const buildAbortError = () => new Error(userSignal?.aborted ? 'ABORTED' : (timedOut?.() ? 'AI_TIMEOUT' : 'ABORTED'));
+  if (!signal) return promise;
+  if (signal.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(buildAbortError());
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      fn(value);
+    };
+    const onAbort = () => finish(reject, buildAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(promise).then(
+      value => finish(resolve, value),
+      error => finish(reject, error),
+    );
+  });
+}
+
+function classifyAbortOrNetworkError(error, userSignal, timedOut) {
+  if (userSignal?.aborted || error?.message === 'ABORTED') return new Error('ABORTED');
+  if (timedOut?.() || error?.message === 'AI_TIMEOUT') return new Error('AI_TIMEOUT');
+  if (error?.name === 'AbortError') return new Error('ABORTED');
+  return new Error('NETWORK_ERROR');
+}
+
+function sleepWithSignal(ms, signal) {
+  if (signal?.aborted) return Promise.reject(new Error('ABORTED'));
+  if (!Number.isFinite(ms) || ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('ABORTED'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 function supportsThinkingConfig(model) {
-  return /^gemini-(2\.5|3)/.test(String(model || ''));
+  return /^gemini-2\.5-/.test(String(model || ''));
 }
 
 function buildPeriodGenerationConfig(model, includeReport) {
@@ -141,52 +238,298 @@ function buildPeriodGenerationConfig(model, includeReport) {
   };
 }
 
-async function requestPeriodChunkOnce({ prompt, key, model, includeReport, signal }) {
+function extractCandidateText(data) {
+  const candidates = Array.isArray(data)
+    ? data.map(item => item?.candidates?.[0]).filter(Boolean)
+    : [data?.candidates?.[0]].filter(Boolean);
+  let finishReason = null;
+  let text = '';
+  for (const candidate of candidates) {
+    if (candidate?.finishReason) finishReason = candidate.finishReason;
+    const parts = candidate?.content?.parts || [];
+    text += parts
+      .filter(part => !part.thought && typeof part.text === 'string')
+      .map(part => part.text)
+      .join('');
+  }
+  return { text: text.trim(), finishReason };
+}
+
+function parsePeriodCandidatePayload(data) {
+  const { text, finishReason } = extractCandidateText(data);
+  if (!text) throw new Error('AI_EMPTY_RESPONSE');
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (finishReason === 'MAX_TOKENS') throw new Error('AI_INCOMPLETE_RESULT');
+    throw new Error('AI_INVALID_JSON');
+  }
+}
+
+async function requestPeriodChunkGenerateOnce({
+  prompt,
+  key,
+  model,
+  includeReport,
+  signal,
+  timeoutMs,
+}) {
+  const isFlash = String(model || '').includes('flash');
+  const totalMs = timeoutMs ?? (isFlash ? 45000 : 60000);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: buildPeriodGenerationConfig(model, includeReport),
   };
+  const timeout = withTimeoutSignal(signal, totalMs);
 
-  let response;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    let response;
+    try {
+      response = await raceWithAbort(
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: timeout.signal,
+        }),
+        timeout.signal,
+        timeout.timedOut,
+        signal,
+      );
+    } catch (error) {
+      throw classifyAbortOrNetworkError(error, signal, timeout.timedOut);
+    }
+
+    let data = null;
+    try {
+      data = await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal);
+    } catch (error) {
+      if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+      if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+      if (response.status === 401 || response.status === 403) throw new Error('API_KEY_INVALID');
+      if (response.status === 429) throw new Error('RATE_LIMITED');
+      if (error instanceof TypeError) throw new Error('NETWORK_ERROR');
+      throw new Error('AI_INVALID_JSON');
+    }
+
+    if (!response.ok || data?.error) {
+      throw mapGeminiHttpError(response.status || data?.error?.code, data?.error?.message);
+    }
+
+    return parsePeriodCandidatePayload(data);
+  } finally {
+    timeout.cleanup();
+  }
+}
+
+async function requestPeriodChunkStreamOnce({
+  prompt,
+  key,
+  model,
+  includeReport,
+  signal,
+  timeoutMs,
+  streamIdleMs,
+}) {
+  const isFlash = String(model || '').includes('flash');
+  const totalMs = timeoutMs ?? (isFlash ? 55000 : 70000);
+  const idleMs = streamIdleMs ?? Math.min(30000, totalMs);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: buildPeriodGenerationConfig(model, includeReport),
+  };
+  const timeout = withTimeoutSignal(signal, totalMs);
+
+  try {
+    let response;
+    try {
+      response = await raceWithAbort(
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: timeout.signal,
+        }),
+        timeout.signal,
+        timeout.timedOut,
+        signal,
+      );
+    } catch (error) {
+      throw classifyAbortOrNetworkError(error, signal, timeout.timedOut);
+    }
+
+    if (!response.ok) {
+      let errorMessage = '';
+      let errorCode = response.status;
+      try {
+        const raw = typeof response.text === 'function'
+          ? await raceWithAbort(response.text(), timeout.signal, timeout.timedOut, signal)
+          : (typeof response.json === 'function'
+            ? JSON.stringify(await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal))
+            : '');
+        const parsed = raw ? JSON.parse(raw) : null;
+        const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
+        errorMessage = errObj?.message || '';
+        errorCode = response.status || errObj?.code;
+      } catch (error) {
+        if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+        if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+        /* fall back to HTTP status mapping */
+      }
+      throw mapGeminiHttpError(errorCode, errorMessage);
+    }
+
+    const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
+    const isJsonResponse = contentType.includes('application/json');
+    const hasStreamReader = Boolean(response.body && typeof response.body.getReader === 'function');
+
+    if (isJsonResponse || !hasStreamReader) {
+      if (typeof response.json === 'function') {
+        let data = null;
+        try {
+          data = await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal);
+        } catch (error) {
+          if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+          if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+          if (error instanceof TypeError) throw new Error('NETWORK_ERROR');
+          throw new Error('AI_INVALID_JSON');
+        }
+        const errObj = Array.isArray(data) ? data[0]?.error : data?.error;
+        if (errObj) {
+          throw mapGeminiHttpError(errObj.code, errObj.message);
+        }
+        return parsePeriodCandidatePayload(data);
+      }
+      throw new Error('AI_STREAM_UNSUPPORTED');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let accumulated = '';
+    let lastFinishReason = null;
+    let streamDone = false;
+
+    const processLine = line => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) return;
+      const payloadStr = trimmed.slice(5).trim();
+      if (!payloadStr || payloadStr === '[DONE]') return;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(payloadStr);
+      } catch {
+        return;
+      }
+
+      if (parsed?.error) {
+        throw mapGeminiHttpError(parsed.error.code, parsed.error.message);
+      }
+
+      const candidate = parsed?.candidates?.[0];
+      if (candidate?.finishReason) lastFinishReason = candidate.finishReason;
+      const parts = candidate?.content?.parts || [];
+      const delta = parts
+        .filter(part => !part.thought && typeof part.text === 'string')
+        .map(part => part.text)
+        .join('');
+      if (delta) accumulated += delta;
+    };
+
+    try {
+      while (true) {
+        if (signal?.aborted) throw new Error('ABORTED');
+        if (timeout.timedOut()) throw new Error('AI_TIMEOUT');
+        let chunk;
+        const idle = withTimeoutSignal(timeout.signal, idleMs);
+        try {
+          chunk = await raceWithAbort(
+            reader.read(),
+            idle.signal,
+            () => idle.timedOut() || timeout.timedOut(),
+            signal,
+          );
+        } catch (error) {
+          throw classifyAbortOrNetworkError(error, signal, () => idle.timedOut() || timeout.timedOut());
+        } finally {
+          idle.cleanup();
+        }
+
+        if (chunk.value) {
+          buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+        } else if (chunk.done) {
+          buffer += decoder.decode();
+        }
+
+        const lines = buffer.split(/\r?\n/);
+        buffer = chunk.done ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+          processLine(line);
+        }
+
+        if (chunk.done) {
+          streamDone = true;
+          break;
+        }
+      }
+    } finally {
+      if (!streamDone) {
+        reader.cancel().catch(() => {});
+      }
+      try {
+        reader.releaseLock();
+      } catch {
+        /* ignore release failures */
+      }
+    }
+
+    const finalText = accumulated.trim();
+    if (!finalText) throw new Error('AI_EMPTY_RESPONSE');
+    try {
+      return JSON.parse(finalText);
+    } catch {
+      if (lastFinishReason === 'MAX_TOKENS') throw new Error('AI_INCOMPLETE_RESULT');
+      throw new Error('AI_INVALID_JSON');
+    }
+  } finally {
+    timeout.cleanup();
+  }
+}
+
+async function requestPeriodChunkOnce({
+  prompt,
+  key,
+  model,
+  includeReport,
+  signal,
+  timeoutMs,
+  streamIdleMs,
+}) {
+  try {
+    return await requestPeriodChunkStreamOnce({
+      prompt,
+      key,
+      model,
+      includeReport,
       signal,
+      timeoutMs,
+      streamIdleMs,
     });
   } catch (error) {
-    if (error?.name === 'AbortError' || signal?.aborted) throw new Error('ABORTED');
-    throw new Error('NETWORK_ERROR');
-  }
-
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    if (response.status === 401 || response.status === 403) throw new Error('API_KEY_INVALID');
-    if (response.status === 429) throw new Error('RATE_LIMITED');
-    throw new Error('AI_INVALID_JSON');
-  }
-
-  if (!response.ok || data?.error) {
-    const status = response.status || data?.error?.code;
-    const message = String(data?.error?.message || '');
-    if (status === 401 || status === 403 || /api key/i.test(message)) throw new Error('API_KEY_INVALID');
-    if (status === 429 || /quota|rate/i.test(message)) throw new Error('RATE_LIMITED');
-    throw new Error(message || 'AI_REQUEST_FAILED');
-  }
-
-  const candidate = data?.candidates?.[0];
-  const parts = candidate?.content?.parts || [];
-  const text = parts.filter(part => !part.thought).map(part => part.text || '').join('').trim();
-  if (!text) throw new Error('AI_EMPTY_RESPONSE');
-  try {
-    return JSON.parse(text);
-  } catch {
-    if (candidate?.finishReason === 'MAX_TOKENS') throw new Error('AI_INCOMPLETE_RESULT');
-    throw new Error('AI_INVALID_JSON');
+    if (NON_STREAM_FALLBACK_ERRORS.has(error?.message) || signal?.aborted) {
+      throw error;
+    }
+    return requestPeriodChunkGenerateOnce({
+      prompt,
+      key,
+      model,
+      includeReport,
+      signal,
+      timeoutMs,
+    });
   }
 }
 
@@ -196,18 +539,50 @@ export async function generateAIPeriodChunk({
   model = FALLBACK_PLANNING_MODEL,
   includeReport = false,
   signal,
+  timeoutMs,
+  streamIdleMs,
+  retryDelayMs = 1000,
 } = {}) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('API_KEY_MISSING');
   if (signal?.aborted) throw new Error('ABORTED');
 
   try {
-    return await requestPeriodChunkOnce({ prompt, key, model, includeReport, signal });
+    return await requestPeriodChunkOnce({
+      prompt,
+      key,
+      model,
+      includeReport,
+      signal,
+      timeoutMs,
+      streamIdleMs,
+    });
   } catch (error) {
-    if (model !== FALLBACK_PLANNING_MODEL && !NON_FALLBACK_ERRORS.has(error?.message) && !signal?.aborted) {
-      return requestPeriodChunkOnce({ prompt, key, model: FALLBACK_PLANNING_MODEL, includeReport, signal });
+    const code = error?.message;
+    if (NON_FALLBACK_ERRORS.has(code) || signal?.aborted) {
+      throw error;
     }
-    throw error;
+
+    const isTransient = TRANSIENT_RETRY_ERRORS.has(code);
+    const shouldFallbackModel = model !== FALLBACK_PLANNING_MODEL;
+    if (!isTransient && !shouldFallbackModel) {
+      throw error;
+    }
+
+    if (isTransient) {
+      await sleepWithSignal(retryDelayMs, signal);
+    }
+
+    const retryModel = shouldFallbackModel ? FALLBACK_PLANNING_MODEL : model;
+    return requestPeriodChunkOnce({
+      prompt,
+      key,
+      model: retryModel,
+      includeReport,
+      signal,
+      timeoutMs,
+      streamIdleMs,
+    });
   }
 }
 
@@ -234,40 +609,52 @@ function mapGeminiHttpError(status, message) {
   return new Error(cleanMessage || 'AI_REQUEST_FAILED');
 }
 
-async function requestCoachReplyOnce({ systemText, normalized, key, model, signal }) {
+async function requestCoachReplyOnce({ systemText, normalized, key, model, signal, timeoutMs = 45000 }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
   const payload = buildCoachPayload(systemText, normalized, model);
+  const timeout = withTimeoutSignal(signal, timeoutMs);
 
-  let response;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    });
-  } catch (error) {
-    if (error?.name === 'AbortError' || signal?.aborted) throw new Error('ABORTED');
-    throw new Error('NETWORK_ERROR');
-  }
+    let response;
+    try {
+      response = await raceWithAbort(
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: timeout.signal,
+        }),
+        timeout.signal,
+        timeout.timedOut,
+        signal,
+      );
+    } catch (error) {
+      throw classifyAbortOrNetworkError(error, signal, timeout.timedOut);
+    }
 
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    if (response.status === 401 || response.status === 403) throw new Error('API_KEY_INVALID');
-    if (response.status === 429) throw new Error('RATE_LIMITED');
-    throw new Error('AI_EMPTY_RESPONSE');
-  }
+    let data = null;
+    try {
+      data = await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal);
+    } catch (error) {
+      if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+      if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+      if (response.status === 401 || response.status === 403) throw new Error('API_KEY_INVALID');
+      if (response.status === 429) throw new Error('RATE_LIMITED');
+      if (error instanceof TypeError) throw new Error('NETWORK_ERROR');
+      throw new Error('AI_EMPTY_RESPONSE');
+    }
 
-  if (!response.ok || data?.error) {
-    throw mapGeminiHttpError(response.status || data?.error?.code, data?.error?.message);
-  }
+    if (!response.ok || data?.error) {
+      throw mapGeminiHttpError(response.status || data?.error?.code, data?.error?.message);
+    }
 
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.filter(part => !part.thought).map(part => part.text || '').join('').trim();
-  if (!text) throw new Error('AI_EMPTY_RESPONSE');
-  return text;
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const text = parts.filter(part => !part.thought).map(part => part.text || '').join('').trim();
+    if (!text) throw new Error('AI_EMPTY_RESPONSE');
+    return text;
+  } finally {
+    timeout.cleanup();
+  }
 }
 
 export async function generateCoachReply({
@@ -276,6 +663,7 @@ export async function generateCoachReply({
   apiKey,
   model = FALLBACK_PLANNING_MODEL,
   signal,
+  timeoutMs = 45000,
 } = {}) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('API_KEY_MISSING');
@@ -286,120 +674,156 @@ export async function generateCoachReply({
 
   const systemText = String(systemContext || '').trim();
   try {
-    return await requestCoachReplyOnce({ systemText, normalized, key, model, signal });
+    return await requestCoachReplyOnce({ systemText, normalized, key, model, signal, timeoutMs });
   } catch (error) {
     if (model !== FALLBACK_PLANNING_MODEL && !NON_FALLBACK_ERRORS.has(error?.message) && !signal?.aborted) {
-      return requestCoachReplyOnce({ systemText, normalized, key, model: FALLBACK_PLANNING_MODEL, signal });
+      return requestCoachReplyOnce({ systemText, normalized, key, model: FALLBACK_PLANNING_MODEL, signal, timeoutMs });
     }
     throw error;
   }
 }
 
-async function requestCoachStreamOnce({ systemText, normalized, key, model, signal, onChunk }) {
+async function requestCoachStreamOnce({
+  systemText,
+  normalized,
+  key,
+  model,
+  signal,
+  onChunk,
+  idleMs = 45000,
+  timeoutMs = 90000,
+}) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
   const payload = buildCoachPayload(systemText, normalized, model);
-
-  let response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    });
-  } catch (error) {
-    if (error?.name === 'AbortError' || signal?.aborted) throw new Error('ABORTED');
-    throw new Error('NETWORK_ERROR');
-  }
-
-  if (!response.ok) {
-    let errorMessage = '';
-    let errorCode = response.status;
-    try {
-      const raw = await response.text();
-      const parsed = raw ? JSON.parse(raw) : null;
-      const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
-      errorMessage = errObj?.message || '';
-      errorCode = response.status || errObj?.code;
-    } catch {
-      /* fall back to HTTP status mapping */
-    }
-    throw mapGeminiHttpError(errorCode, errorMessage);
-  }
-
-  if (!response.body || typeof response.body.getReader !== 'function') {
-    throw new Error('AI_STREAM_UNSUPPORTED');
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  let accumulated = '';
-
-  const processLine = line => {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) return;
-    const payloadStr = trimmed.slice(5).trim();
-    if (!payloadStr || payloadStr === '[DONE]') return;
-
-    let parsed;
-    try {
-      parsed = JSON.parse(payloadStr);
-    } catch {
-      return;
-    }
-
-    if (parsed?.error) {
-      throw mapGeminiHttpError(parsed.error.code, parsed.error.message);
-    }
-
-    const parts = parsed?.candidates?.[0]?.content?.parts || [];
-    const delta = parts
-      .filter(part => !part.thought && typeof part.text === 'string')
-      .map(part => part.text)
-      .join('');
-    if (delta) {
-      accumulated += delta;
-      onChunk?.(accumulated);
-    }
-  };
+  const timeout = withTimeoutSignal(signal, timeoutMs);
+  const effectiveIdleMs = Math.min(idleMs, timeoutMs);
 
   try {
-    while (true) {
-      if (signal?.aborted) throw new Error('ABORTED');
-      let chunk;
+    let response;
+    try {
+      response = await raceWithAbort(
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: timeout.signal,
+        }),
+        timeout.signal,
+        timeout.timedOut,
+        signal,
+      );
+    } catch (error) {
+      throw classifyAbortOrNetworkError(error, signal, timeout.timedOut);
+    }
+
+    if (!response.ok) {
+      let errorMessage = '';
+      let errorCode = response.status;
       try {
-        chunk = await reader.read();
+        const raw = await raceWithAbort(response.text(), timeout.signal, timeout.timedOut, signal);
+        const parsed = raw ? JSON.parse(raw) : null;
+        const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
+        errorMessage = errObj?.message || '';
+        errorCode = response.status || errObj?.code;
       } catch (error) {
-        if (error?.name === 'AbortError' || signal?.aborted) throw new Error('ABORTED');
-        throw new Error('NETWORK_ERROR');
+        if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+        if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+        /* fall back to HTTP status mapping */
       }
-
-      if (chunk.value) {
-        buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-      } else if (chunk.done) {
-        buffer += decoder.decode();
-      }
-
-      const lines = buffer.split(/\r?\n/);
-      buffer = chunk.done ? '' : (lines.pop() ?? '');
-      for (const line of lines) {
-        processLine(line);
-      }
-
-      if (chunk.done) break;
+      throw mapGeminiHttpError(errorCode, errorMessage);
     }
-  } finally {
+
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      throw new Error('AI_STREAM_UNSUPPORTED');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let accumulated = '';
+    let streamDone = false;
+
+    const processLine = line => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) return;
+      const payloadStr = trimmed.slice(5).trim();
+      if (!payloadStr || payloadStr === '[DONE]') return;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(payloadStr);
+      } catch {
+        return;
+      }
+
+      if (parsed?.error) {
+        throw mapGeminiHttpError(parsed.error.code, parsed.error.message);
+      }
+
+      const parts = parsed?.candidates?.[0]?.content?.parts || [];
+      const delta = parts
+        .filter(part => !part.thought && typeof part.text === 'string')
+        .map(part => part.text)
+        .join('');
+      if (delta) {
+        accumulated += delta;
+        onChunk?.(accumulated);
+      }
+    };
+
     try {
-      reader.releaseLock();
-    } catch {
-      /* ignore release failures */
-    }
-  }
+      while (true) {
+        if (signal?.aborted) throw new Error('ABORTED');
+        if (timeout.timedOut()) throw new Error('AI_TIMEOUT');
+        let chunk;
+        const idle = withTimeoutSignal(timeout.signal, effectiveIdleMs);
+        try {
+          chunk = await raceWithAbort(
+            reader.read(),
+            idle.signal,
+            () => idle.timedOut() || timeout.timedOut(),
+            signal,
+          );
+        } catch (error) {
+          throw classifyAbortOrNetworkError(error, signal, () => idle.timedOut() || timeout.timedOut());
+        } finally {
+          idle.cleanup();
+        }
 
-  const finalText = accumulated.trim();
-  if (!finalText) throw new Error('AI_EMPTY_RESPONSE');
-  return finalText;
+        if (chunk.value) {
+          buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+        } else if (chunk.done) {
+          buffer += decoder.decode();
+        }
+
+        const lines = buffer.split(/\r?\n/);
+        buffer = chunk.done ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+          processLine(line);
+        }
+
+        if (chunk.done) {
+          streamDone = true;
+          break;
+        }
+      }
+    } finally {
+      if (!streamDone) {
+        reader.cancel().catch(() => {});
+      }
+      try {
+        reader.releaseLock();
+      } catch {
+        /* ignore release failures */
+      }
+    }
+
+    const finalText = accumulated.trim();
+    if (!finalText) throw new Error('AI_EMPTY_RESPONSE');
+    return finalText;
+  } finally {
+    timeout.cleanup();
+  }
 }
 
 export async function streamCoachReply({
@@ -409,6 +833,8 @@ export async function streamCoachReply({
   model = FALLBACK_PLANNING_MODEL,
   signal,
   onChunk,
+  idleMs = 45000,
+  timeoutMs = 90000,
 } = {}) {
   const key = String(apiKey || '').trim();
   if (!key) throw new Error('API_KEY_MISSING');
@@ -425,7 +851,7 @@ export async function streamCoachReply({
   };
 
   try {
-    return await requestCoachStreamOnce({ systemText, normalized, key, model, signal, onChunk: emit });
+    return await requestCoachStreamOnce({ systemText, normalized, key, model, signal, onChunk: emit, idleMs, timeoutMs });
   } catch (error) {
     if (NON_FALLBACK_ERRORS.has(error?.message) || signal?.aborted || emittedChunk) {
       throw error;
@@ -441,6 +867,8 @@ export async function streamCoachReply({
         model: FALLBACK_PLANNING_MODEL,
         signal,
         onChunk: emit,
+        idleMs,
+        timeoutMs,
       });
     } catch (error) {
       if (NON_FALLBACK_ERRORS.has(error?.message) || signal?.aborted || emittedChunk) {
@@ -553,15 +981,25 @@ export function filterSupportedModels(rawModels = []) {
   });
 }
 
-export const checkAvailableModels = async (key) => {
+export const checkAvailableModels = async (key, { signal, timeoutMs = 10000 } = {}) => {
   const defaultModels = [{ id: FALLBACK_PLANNING_MODEL, label: 'Gemini 2.5 Flash' }];
+  const timeout = withTimeoutSignal(signal, timeoutMs);
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
+    const response = await raceWithAbort(
+      fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, {
+        signal: timeout.signal,
+      }),
+      timeout.signal,
+      timeout.timedOut,
+      signal,
+    );
     if (!response.ok) return defaultModels;
-    const data = await response.json();
+    const data = await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal);
     return filterSupportedModels(data.models);
   } catch {
     return defaultModels;
+  } finally {
+    timeout.cleanup();
   }
 };
 
@@ -602,6 +1040,7 @@ export async function generateCustomExerciseWithAI({
   lang = 'zh',
   aiMemberActive = false,
   signal,
+  timeoutMs = 35000,
 } = {}) {
   const cleanName = String(name || '').trim();
   if (!cleanName) throw new Error('CUSTOM_NAME');
@@ -651,35 +1090,50 @@ export async function generateCustomExerciseWithAI({
         responseSchema: buildCustomExerciseSchema(),
       },
     };
-    let response;
+    const timeout = withTimeoutSignal(signal, timeoutMs);
     try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal,
-      });
-    } catch (error) {
-      if (error?.name === 'AbortError' || signal?.aborted) throw new Error('ABORTED');
-      throw new Error('NETWORK_ERROR');
+      let response;
+      try {
+        response = await raceWithAbort(
+          fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: timeout.signal,
+          }),
+          timeout.signal,
+          timeout.timedOut,
+          signal,
+        );
+      } catch (error) {
+        throw classifyAbortOrNetworkError(error, signal, timeout.timedOut);
+      }
+      let data = null;
+      try {
+        data = await raceWithAbort(response.json(), timeout.signal, timeout.timedOut, signal);
+      } catch (error) {
+        if (signal?.aborted || error?.message === 'ABORTED') throw new Error('ABORTED');
+        if (timeout.timedOut() || error?.message === 'AI_TIMEOUT') throw new Error('AI_TIMEOUT');
+        data = null;
+      }
+      if (!response.ok || data?.error) {
+        const status = response.status;
+        const msg = String(data?.error?.message || '');
+        if (status === 401 || status === 403 || /API[_ ]?KEY/i.test(msg)) throw new Error('API_KEY_INVALID');
+        if (status === 429) throw new Error('RATE_LIMITED');
+        throw new Error('AI_EXERCISE_FAILED');
+      }
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return parseAiCustomExerciseDraft(text, cleanName);
+    } finally {
+      timeout.cleanup();
     }
-    let data = null;
-    try { data = await response.json(); } catch { data = null; }
-    if (!response.ok || data?.error) {
-      const status = response.status;
-      const msg = String(data?.error?.message || '');
-      if (status === 401 || status === 403 || /API[_ ]?KEY/i.test(msg)) throw new Error('API_KEY_INVALID');
-      if (status === 429) throw new Error('RATE_LIMITED');
-      throw new Error('AI_EXERCISE_FAILED');
-    }
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return parseAiCustomExerciseDraft(text, cleanName);
   };
 
   try {
     return await callDirect(chosenModel);
   } catch (error) {
-    if (chosenModel !== FALLBACK_PLANNING_MODEL && !NON_FALLBACK_ERRORS.has(error?.message)) {
+    if (chosenModel !== FALLBACK_PLANNING_MODEL && !NON_FALLBACK_ERRORS.has(error?.message) && !signal?.aborted) {
       return callDirect(FALLBACK_PLANNING_MODEL);
     }
     throw error;

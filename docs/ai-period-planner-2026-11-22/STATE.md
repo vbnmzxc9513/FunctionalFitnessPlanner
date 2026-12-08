@@ -58,6 +58,18 @@
     - `npm run build --prefix functions`: **PASS** (`node build-shared.mjs` exited 0); `npm test --prefix functions`: **PASS** (10/10).
     - `node scripts/ai-period-planner-smoke.mjs` & `node scripts/ai-coach-smoke.mjs`: **PASS** at **320px, 390px, and 1440px** (0 overflow, 0 page errors, mocked Gemini).
   - **Remaining sandbox limits**: No live real-Gemini API call, deployed Cloud Functions invocation, or production Firebase deploy was run in this sandbox; `functions/node_modules` is not installed locally in the VM (functions shared-domain sync and `aiTrial.test.js` ran via root Node runtime).
+- **BYOK & Member Cloud AI reliability, SSE keepalive, prompt speedup & elapsed progress UI (2026-12-08)**:
+  - **Touched files**: `src/services/gemini.js`, `src/services/aiMembership.js`, `functions/index.js`, `src/domain/aiPeriodPlanning.js`, `src/domain/aiErrors.js`, `src/components/PeriodWorkspace.jsx`, `tests/unit/gemini.test.js`, `tests/unit/aiErrors.test.js`, `scripts/ai-period-planner-smoke.mjs`.
+  - **Changes**:
+    - Added bounded timeouts, abort racing, and SSE-first period chunk streaming (`:streamGenerateContent?alt=sse` with 30s per-chunk idle timeout, 55s Flash / 70s Pro total timeout, direct `application/json` compatibility, and 1x `:generateContent` fallback) plus 1x transient `NETWORK_ERROR` / `AI_TIMEOUT` retry (falling back to `gemini-2.5-flash` for non-flash models; never retrying `ABORTED`/`API_KEY_MISSING`/`API_KEY_INVALID`/`RATE_LIMITED`) and restricted `thinkingConfig` to `/^gemini-2\.5-/` in `src/services/gemini.js`.
+    - Added client-side abort/timeout racing (`raceWithSignalAndTimeout`: 75s period chunk, 55s coach reply) and `functions/deadline-exceeded` -> `AI_TIMEOUT` mapping in `src/services/aiMembership.js`; tightened `callGeminiBounded` in `functions/index.js` to 38s Flash / 40s Pro so Pro + Flash fallback fits under the 90s function limit.
+    - Tightened AI period prompt Rule 7 (`theme <= 15字`; narrative notes 1 concise sentence `<= 45字` / ~18 words) and omitted null `starterDose` entries in `src/domain/aiPeriodPlanning.js`; added localized `AI_TIMEOUT` copy and mobile keep-awake guidance to `src/domain/aiErrors.js`; added 1s elapsed-seconds & active-model progress meta (`>= 20s` keep-awake hint) and removed silent fingerprint-mismatch preview discard in `src/components/PeriodWorkspace.jsx`.
+    - Updated `scripts/ai-period-planner-smoke.mjs` Gemini mock URL matcher to handle `:streamGenerateContent` (returning chunked `text/event-stream`) as well as `:generateContent`.
+  - **Verification**:
+    - `npm run check`: **PASS** — ESLint 0 errors/0 warnings; **394/394** unit tests pass (including 8/8 in `tests/unit/gemini.test.js` and updated `tests/unit/aiErrors.test.js`); Vite production build clean with lazy chunks preserved (`PeriodAnalyticsCharts` 8.12 kB, `AICoachDrawer` 12.77 kB, `AiAuthBar` 14.32 kB, `PeriodWorkspace` 106.90 kB, `markdown` 117.59 kB, `charts` 348.87 kB).
+    - `npm run build --prefix functions && npm test --prefix functions`: **PASS** (`build-shared.mjs` exit 0; **10/10** `aiTrial.test.js` pass).
+    - `node scripts/ai-period-planner-smoke.mjs` (exercising SSE `:streamGenerateContent` mock) & `node scripts/ai-coach-smoke.mjs`: **PASS** at **320px, 390px, and 1440px** (0 overflow, 0 page errors, 0 unexpected external requests; mocked Gemini).
+  - **Remaining sandbox limits**: No live real-Gemini API call, real mobile sleep/wake network test, or deployed Cloud Functions invocation was executed in this sandbox.
 
 ## Remaining operator actions & gaps (outside VM)
 - Production Firebase deployment requires authenticated Firebase CLI on the project owner's machine:
