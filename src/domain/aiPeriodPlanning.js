@@ -1,7 +1,9 @@
 import { getWeekString, isCalendarDate, localDate } from './dates.js';
 import { competitionDaysAway, normalizePlanningContext, planningExercises } from './planning.js';
 import { enumeratePeriodDates, normalizePlanningRange, preservePeriodSession, sanitizePeriodSession } from './periodPlanning.js';
-import { generateTemplatePlan } from './templatePlanner.js';
+import { generateTemplatePlan, planningRestriction } from './templatePlanner.js';
+import { createMobilityContext } from './mobility.js';
+import { recoveryDecision } from './recovery.js';
 import { DAILY_WARMUP_IDS, dailyWarmupPrescriptions, isDailyWarmupComplete } from './quickWorkouts.js';
 import { DEFAULT_MAX_PROMPT_BYTES, selectPromptCandidates, utf8Bytes } from './promptCandidates.js';
 import { exerciseTrainingTargets } from './trainingTargets.js';
@@ -15,6 +17,7 @@ import { libraryGroups } from './library.js';
 
 const LOCKED_WARMUP_SET = new Set(DAILY_WARMUP_IDS);
 const DAY_MS = 86400000;
+const daysApart = (later, earlier) => Math.round((Date.parse(`${later}T12:00:00Z`) - Date.parse(`${earlier}T12:00:00Z`)) / DAY_MS);
 const isoDay = date => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
 const weekFor = date => getWeekString(new Date(`${date}T12:00:00`));
 
@@ -94,8 +97,10 @@ export function estimateDailyRequiredMinutes(exercises = {}, context = {}) {
 }
 
 /**
- * Evaluate deterministic policy per date in a chunk using the template engine
- * strictly as a rule reference—never as fabricated completions.
+ * Evaluate deterministic policy per date in a chunk.
+ * Uses templatePlanner only as a sanitized fallback reference—never allowing
+ * templatePlanner's 1–2 strength-day cap, court-day ban, or today's transient
+ * readiness to turn user-selected future training days into rest/recovery.
  */
 export function resolveChunkDayPolicies(weekDates, {
   exercises = {},
@@ -109,28 +114,58 @@ export function resolveChunkDayPolicies(weekDates, {
   logs = [],
   progressByWeek = {},
   readiness = [],
+  chunkIndex = 0,
+  totalChunks = 1,
 } = {}) {
+  const safeToday = isCalendarDate(today) ? today : localDate();
   const context = normalizePlanningContext(profile?.context);
   const focus = ['balanced', 'strength', 'stability', 'coordination'].includes(profile?.focus) ? profile.focus : 'balanced';
   const protectedSet = new Set(protectedDates);
   const week = weekFor(weekDates[0]);
-  const reference = generateTemplatePlan(exercises, context, Number(time), lang, {
-    currentDate: today,
+  const dailyTime = Number(time);
+  const eligible = planningExercises(exercises, context);
+  const allWarmupEligible = DAILY_WARMUP_IDS.every(id => Object.hasOwn(eligible, id));
+  const clinicalMode = planningRestriction(context);
+  const isClinicallyRestricted = clinicalMode !== 'normal';
+  const recovery = recoveryDecision(context);
+  const acuteMobility = createMobilityContext({
+    date: safeToday,
+    today: safeToday,
+    logs,
+    readiness,
+    exercises,
+    context,
+  });
+
+  const chunkHasAcuteDay = weekDates.some(date => daysApart(date, safeToday) <= 1);
+  const logList = Array.isArray(logs) ? logs : Object.values(logs || {});
+  const referenceLogs = chunkHasAcuteDay
+    ? logs
+    : logList.filter(record => record?.symptoms !== 'worse' && record?.nextDay !== 'worse');
+
+  const reference = generateTemplatePlan(exercises, context, dailyTime, lang, {
+    currentDate: safeToday,
     currentWeek: week,
     focus,
     calendarDays: [1, 2, 3, 4, 5, 6, 7],
     inRangeDates: weekDates,
     protectedDates: [...protectedSet],
     previousSessions: historySessions,
-    logs,
+    logs: referenceLogs,
     progressByWeek,
-    readiness,
+    readiness: chunkHasAcuteDay ? readiness : [],
     lastWeekFeedback: progressByWeek[getWeekString(new Date(`${weekDates[0]}T12:00:00`), -1)]?.feedbackValue,
-    previousPlan: { schedule: historySessions.filter(session => session.date < weekDates[0] && session.date <= today) },
+    previousPlan: { schedule: historySessions.filter(session => session.date < weekDates[0] && session.date <= safeToday) },
   });
 
   const warmupMinutes = lockedWarmupMinutes(exercises, 'warmup');
-  const dailyTime = Number(time);
+  const canUseDailyWarmup = context.dailyRequiredWarmup !== false
+    && dailyTime >= 15
+    && allWarmupEligible;
+  // For multi-week plans (> 1 chunk), block-level conservative pacing keeps Week 1 gentle
+  // and lets Weeks 2+ progress back toward training unless clinically restricted.
+  const isBlockRecoveryChunk = (context.recoveryState === 'recover' || recovery.limited)
+    && (chunkIndex === 0 || totalChunks <= 1);
 
   return weekDates.map(date => {
     const day = isoDay(date);
@@ -174,15 +209,27 @@ export function resolveChunkDayPolicies(weekDates, {
       };
     }
 
-    const completeWarmupAllowed = context.dailyRequiredWarmup !== false
-      && !!expected
-      && expected.sessionType !== 'rest'
-      && isDailyWarmupComplete(expected);
-    const warmupMode = expected?.sessionType === 'rest'
-      ? 'rest_recommended'
-      : completeWarmupAllowed
-        ? 'daily_warmup'
-        : 'custom';
+    const daysFromToday = daysApart(date, safeToday);
+    const isAcuteNearToday = daysFromToday <= 1;
+    const isCompetitionRest = away !== null && (away === 0 || away === 1);
+    const isPostCompetitionRecovery = away !== null && away < 0 && away >= -2;
+    const isAcuteSymptomsRest = isAcuteNearToday && acuteMobility.recentSymptoms;
+    const isAcuteRecoveryOnly = isAcuteNearToday && acuteMobility.recoveryOnly;
+
+    let warmupMode;
+    let suggestedSessionType;
+    if (isClinicallyRestricted || isCompetitionRest || isAcuteSymptomsRest) {
+      warmupMode = 'rest_recommended';
+      suggestedSessionType = 'rest';
+    } else {
+      warmupMode = canUseDailyWarmup ? 'daily_warmup' : 'custom';
+      if (isAcuteRecoveryOnly || isPostCompetitionRecovery || isBlockRecoveryChunk) {
+        suggestedSessionType = 'recovery';
+      } else {
+        suggestedSessionType = 'training';
+      }
+    }
+
     // Reserve 1 minute for the session transition allowance in estimateSessionMinutes.
     const remainingMinutes = warmupMode === 'daily_warmup'
       ? Math.max(0, dailyTime - warmupMinutes - 1)
@@ -200,7 +247,7 @@ export function resolveChunkDayPolicies(weekDates, {
       warmupMinutes: warmupMode === 'daily_warmup' ? warmupMinutes : 0,
       remainingMinutes,
       remainingSlots: warmupMode === 'daily_warmup' ? MAX_DAY_EXERCISES - DAILY_WARMUP_IDS.length : MAX_DAY_EXERCISES,
-      suggestedSessionType: expected?.sessionType || 'training',
+      suggestedSessionType,
     };
     Object.defineProperty(policy, '_referenceSession', { value: expected || null, enumerable: false });
     return policy;
@@ -388,11 +435,14 @@ ${JSON.stringify({
     })}
 
 【專業排課約束】
-1. 球場負荷與體能合併考量：每週通常安排 1–2 次主要肌力＋短協調品質練習，其餘安排恢復或休息；避免連續兩天高強度肌力或緊鄰高強度球日重訓下肢。
-2. 全面照顧羽球動力鏈與 A/B 日分流原則：在整段期間均衡涵蓋蹲／分腿、髖鉸鏈、上肢推與拉、核心抗旋、步法協調與八區活動度。當一週有 2 天以上訓練日時，刻意交替肌力重點（例如 Day A 下肢膝主導／分腿蹲＋上肢拉，Day B 下肢髖鉸鏈＋上肢推），參考各候選動作的 parts 避免相鄰訓練日重複相同主力動作，同日也不堆疊兩個同性質主項。
+1. 目標導向排課、基準課表與單日即時微調分離（非常重要）：
+   - 學員勾選的可訓練日（isTrainingDay=true 且 suggestedSessionType="training"）皆為達成訓練目標（goal、focus、targetRegions）的正式訓練機會，**切勿無故將訓練日改為 sessionType="rest"**；僅非訓練日（warmupMode="none"）、比賽日／賽前一日（competitionDaysAway 為 0 或 1）或明確受限／急性症狀日（warmupMode="rest_recommended"）才安排 rest。
+   - **基準課表 vs 單日即時微調原則（Baseline Plan vs Daily Auto-Regulation）**：本段 1–28 天課表是學員達成中長期目標的「目標基準課表」。即使 recentSummary 顯示近期曾有疲勞、睡不好或高球量，**切勿因此將未來週次（特別是第 2–4 週）整週改成休息或純恢復週**；若學員在特定某天臨時感到異常疲累，會在「今天 → 今日狀態（Daily Readiness）」即時微調該日負荷。若 profile.recoveryState="reduce"，請略降組數或保留較多餘力，仍維持訓練節奏。
+   - 球場負荷聰明銜接：遇到球日（isCourtDay=true）或高強度球日前一天時，**不要把該日取消成休息**，改以上肢推拉、肩胛／旋轉肌穩定、核心抗旋轉或輕量控制型步法／活動度為主，保護下肢對球場的彈性同時持續推進目標；避免連續兩天高負荷重訓同一肌群。
+2. 全面照顧羽球動力鏈與 A/B 日分流原則：在整段期間均衡涵蓋蹲／分腿、髖鉸鏈、上肢推與拉、核心抗旋、步法協調與八區活動度。面對每週 3–5 個訓練日時，請以**肌群／動作模式分流與強度波動（undulation）**充分運用每個訓練日（例如交替安排 Day A 下肢膝主導／分腿蹲＋上肢拉、Day B 上肢推＋肩胛核心穩定、Day C 下肢髖鉸鏈＋步法協調），參考各候選動作的 parts 避免相鄰訓練日重複相同主力動作，同日也不堆疊兩個同性質主項。
    - 多選加強部位（targetRegions）的專業教練取捨：學員可自由複選多個想加強部位（包含胸、背、肩、手臂、核心、臀、股四頭、腿後側、內收肌、髖、小腿、踝、胸椎、爆發力、心肺耐力等）。**不需要也不應該把每個選項硬塞進同一週**，請綜合考量：① 近期訓練進度（recentSummary 與 previousSessions 中較久未練或偏弱的項目優先）、② 體態與身體組成數據（recentSummary.latestMetrics 如體重、體脂、左右肢體肌肉平衡）、③ 當前疲勞／緊繃／痠痛與比賽期程狀態，挑出本週最值得優先安排的核心部位，其餘項目可在多週課表中跨週輪替或暫緩；並在總結報告中簡要說明「本週優先安排了哪些部位、哪些部位因恢復／時間考量改採輪替或延後」。
    - 合理納入 weeklyExerciseIds（不為硬塞而超時或違規）。標記 favorite: true 的動作是學員在動作庫標星的常用動作，在符合專業教練的負荷、恢復與肌群平衡前提下可優先考慮納入，但仍以整體課表品質與安全為最優先。
-3. 多週漸進節奏（Multi-week progression）：當總週數 > 1 或橫跨多週（目前第 ${chunkIndex + 1} / ${totalChunks} 週）時，跨週保留核心主項方便追蹤進步：第 1 週建立基礎動作模式與穩定劑量，第 2–3 週在安全時間上限內小幅進階組數、次數或動作變化；若有臨近比賽日（competitionDaysAway <= 7）則自然減量保鮮、降低下肢與跳躍疲勞。
+3. 多週漸進節奏（Multi-week progression）：當總週數 > 1 或橫跨多週（目前第 ${chunkIndex + 1} / ${totalChunks} 週）時，跨週保留核心主項方便追蹤進步：第 1 週建立基礎動作模式與穩定劑量（若為保守防護模式則先以穩定與恢復為主），第 2–4 週依各日 suggestedSessionType 逐步推進為目標導向訓練並於安全時間上限內小幅進階組數、次數或動作變化；若有臨近比賽日（competitionDaysAway <= 7）則自然減量保鮮、降低下肢與跳躍疲勞。
 4. 日內階段順序嚴格為：warmup → skill → strength → accessory → recovery → cooldown。
    - power / footwork / reaction 類動作的 phase 必須是 "skill"。
    - 每個 training 日的第一個 strength 動作**必須提供 preparation 準備組**（sets 1–2、value "4–6" 或短秒數、restSeconds 0–120、具體輕量暖身指令 instruction）。
@@ -1170,6 +1220,8 @@ export async function generateAIPeriodPlan({
       logs,
       progressByWeek,
       readiness,
+      chunkIndex: index,
+      totalChunks: chunks.length,
     });
 
     const editableCount = policies.filter(item => !item.protected).length;

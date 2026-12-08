@@ -192,6 +192,47 @@ test('care body mood produces safe recovery sessions in generateTemplatePlan and
   assert.ok(restrictedPlan.schedule.every(day => day.sessionType === 'rest' && day.routine.length === 0));
 });
 
+test('stale healthStatus restricted recovers cleanly via normal pacing or 1-click clear banner update', () => {
+  // Stale restricted state with empty or clean healthNotes (e.g. legacy localStorage)
+  for (const cleanNotes of ['', '無', 'none']) {
+    const staleCtx = {
+      ...DEFAULT_PLANNING_CONTEXT,
+      healthStatus: 'restricted',
+      healthNotes: cleanNotes,
+      recoveryState: 'recover',
+    };
+    assert.equal(deriveBodyMood(staleCtx), 'care');
+
+    const clearedViaNormal = applyBodyMood(staleCtx, 'normal');
+    assert.equal(clearedViaNormal.healthStatus, 'unrestricted');
+    assert.equal(clearedViaNormal.recoveryState, 'normal');
+    assert.equal(deriveBodyMood(clearedViaNormal), 'normal');
+    assert.ok(Object.keys(manualPlanningExercises(exercises, clearedViaNormal)).length > 10);
+  }
+
+  // 1-click banner clear (`{ healthStatus: 'unrestricted', healthNotes: '' }`) clears even clinical notes
+  const clinicalRestricted = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    healthStatus: 'restricted',
+    healthNotes: 'right shoulder impingement',
+    recoveryState: 'normal',
+  };
+  assert.equal(deriveBodyMood(clinicalRestricted), 'care');
+  assert.equal(applyBodyMood(clinicalRestricted, 'normal').healthStatus, 'restricted');
+  const restrictedEligibleCount = Object.keys(manualPlanningExercises(exercises, clinicalRestricted)).length;
+  assert.ok(restrictedEligibleCount <= 1, `expected heavily restricted pool, got ${restrictedEligibleCount}`);
+
+  const clearedByBanner = {
+    ...clinicalRestricted,
+    healthStatus: 'unrestricted',
+    healthNotes: '',
+  };
+  assert.equal(deriveBodyMood(clearedByBanner), 'normal');
+  assert.ok(Object.keys(manualPlanningExercises(exercises, clearedByBanner)).length > 10);
+  const restoredPlan = generateTemplatePlan(exercises, clearedByBanner, 30, 'zh', planOptions);
+  assert.ok(restoredPlan.schedule.some(day => day.routine.length > 0), 'clearing restriction restores active sessions');
+});
+
 test('unified CARE_REGIONS, deriveCareRegions, and toggleCareRegion map cleanly onto stiffness/soreness within Firestore limits', () => {
   assert.equal(MAX_CARE_REGIONS, 2);
   // Every stiffness & soreness domain tag is covered by CARE_REGIONS

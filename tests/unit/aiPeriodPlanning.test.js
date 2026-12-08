@@ -9,8 +9,10 @@ import {
   formatCoachReportMarkdown,
   generateAIPeriodPlan,
   parseCoachReportMarkdown,
+  resolveChunkDayPolicies,
   splitPeriodIntoChunks,
 } from '../../src/domain/aiPeriodPlanning.js';
+import { enumeratePeriodDates } from '../../src/domain/periodPlanning.js';
 
 const exercises = catalogExercises('zh');
 
@@ -619,4 +621,221 @@ test('generateAIPeriodPlan with refineDates and baseSessions only regenerates af
     assert.deepEqual(actualDay, baseDay, `Untouched date ${baseDay.date} must be preserved byte-for-byte`);
   }
 });
+
+test('resolveChunkDayPolicies keeps Weeks 2–4 training days as daily_warmup + training despite 4–5 trainingDays, 2–3 hard court days, and fatigued today readiness', async () => {
+  const today = '2026-11-23'; // Monday
+  const context = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    trainingDays: [1, 2, 3, 4, 5],
+    badmintonDays: [2, 3, 5],
+    badmintonMinutes: 120,
+    badmintonIntensity: 'hard',
+    equipment: ['dumbbell', 'band'],
+    recoveryState: 'normal',
+  };
+  const fatiguedToday = {
+    date: today,
+    sleepHours: 5,
+    fatigue: 4,
+    soreness: 3,
+    symptoms: 'none',
+    yesterdayCourtMinutes: 120,
+    yesterdayCourtRpe: 8,
+    todayCourtIntensity: 'none',
+    schemaVersion: 1,
+  };
+
+  // 14-day & 28-day policy check across all chunks
+  for (const spanTo of ['2026-12-06', '2026-12-20']) {
+    const dates = enumeratePeriodDates({ from: today, to: spanTo });
+    const chunks = splitPeriodIntoChunks(dates);
+    for (let i = 0; i < chunks.length; i += 1) {
+      const policies = resolveChunkDayPolicies(chunks[i].dates, {
+        exercises,
+        profile: { context, focus: 'strength' },
+        time: 35,
+        lang: 'zh',
+        today,
+        readiness: [fatiguedToday],
+        chunkIndex: i,
+        totalChunks: chunks.length,
+      });
+
+      for (const policy of policies) {
+        if (!context.trainingDays.includes(policy.day)) {
+          assert.equal(policy.warmupMode, 'none');
+          assert.equal(policy.suggestedSessionType, 'rest');
+          continue;
+        }
+        // Never produce bogus rest_recommended on chosen unrestricted training days
+        assert.notEqual(policy.warmupMode, 'rest_recommended', `${policy.date} must not be rest_recommended`);
+        assert.equal(policy.warmupMode, 'daily_warmup', `${policy.date} should keep daily_warmup`);
+
+        if (policy.date === '2026-11-23' || policy.date === '2026-11-24') {
+          // Today & tomorrow honor acute fatigue=4 protection
+          assert.equal(policy.suggestedSessionType, 'recovery', `${policy.date} (acute) should suggest recovery`);
+        } else {
+          // Day 3+ and ALL of Weeks 2–4 (including hard court days!) must be goal-driven training
+          assert.equal(policy.suggestedSessionType, 'training', `${policy.date} (future) should suggest training`);
+        }
+      }
+    }
+  }
+
+  // End-to-end 28-day generateAIPeriodPlan: verify Weeks 2–4 editableDates sent to LLM have ZERO rest_recommended
+  const seenChunks = [];
+  const full28 = await generateAIPeriodPlan({
+    exercises,
+    profile: { context, focus: 'balanced', time: '35' },
+    range: { from: today, to: '2026-12-20' },
+    today,
+    readiness: [fatiguedToday],
+    lang: 'zh',
+    callChunk: async ({ prompt, includeReport, chunkIndex }) => {
+      const match = prompt.match(/editableDates 輸出 days 陣列（每天恰一筆，日期必須完全一致，不可包含受保護日期）：\n(\[.*\])/);
+      assert.ok(match);
+      seenChunks.push({ chunkIndex, editableDates: JSON.parse(match[1]) });
+      return mockChunkResponse(prompt, includeReport);
+    },
+  });
+  assert.equal(full28.sessions.length, 28);
+  assert.equal(seenChunks.length, 4);
+  for (const chunk of seenChunks.slice(1)) {
+    const trainingPolicies = chunk.editableDates.filter(item => item.isTrainingDay);
+    assert.equal(trainingPolicies.length, 5);
+    assert.ok(trainingPolicies.every(item => item.warmupMode === 'daily_warmup' && item.suggestedSessionType === 'training'));
+  }
+});
+
+test('resolveChunkDayPolicies preserves clinical restriction, competition rest (away 0–1), acute worsening symptoms, and multi-week recover progression', () => {
+  const today = '2026-11-23'; // Monday
+  const week1 = enumeratePeriodDates({ from: '2026-11-23', to: '2026-11-29' });
+  const week2 = enumeratePeriodDates({ from: '2026-11-30', to: '2026-12-06' });
+  const baseContext = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    trainingDays: [1, 2, 3, 4, 5],
+    badmintonDays: [2, 5],
+    equipment: ['dumbbell', 'band'],
+  };
+
+  // 1) Explicit clinical restriction stays rest_recommended across all weeks
+  for (const [idx, dates] of [week1, week2].entries()) {
+    const restricted = resolveChunkDayPolicies(dates, {
+      exercises,
+      profile: { context: { ...baseContext, healthStatus: 'restricted' }, focus: 'balanced' },
+      time: 30,
+      today,
+      chunkIndex: idx,
+      totalChunks: 2,
+    });
+    for (const policy of restricted.filter(p => p.isTrainingDay)) {
+      assert.equal(policy.warmupMode, 'rest_recommended');
+      assert.equal(policy.suggestedSessionType, 'rest');
+    }
+  }
+
+  // 2) Competition day (away=0) and pre-competition day (away=1) stay rest_recommended; earlier days stay training
+  const compPolicies = resolveChunkDayPolicies(week1, {
+    exercises,
+    profile: { context: { ...baseContext, competitionDate: '2026-11-27' }, focus: 'balanced' },
+    time: 30,
+    today,
+  });
+  const byDate = Object.fromEntries(compPolicies.map(p => [p.date, p]));
+  assert.equal(byDate['2026-11-23'].suggestedSessionType, 'training');
+  assert.equal(byDate['2026-11-25'].suggestedSessionType, 'training');
+  assert.equal(byDate['2026-11-26'].warmupMode, 'rest_recommended'); // away = 1
+  assert.equal(byDate['2026-11-26'].suggestedSessionType, 'rest');
+  assert.equal(byDate['2026-11-27'].warmupMode, 'rest_recommended'); // away = 0
+  assert.equal(byDate['2026-11-27'].suggestedSessionType, 'rest');
+
+  // 3) Today's worsening symptoms only pauses today & tomorrow (<= 1 day), NOT future dates
+  const worseReadiness = {
+    date: today,
+    sleepHours: 7,
+    fatigue: 2,
+    soreness: 2,
+    symptoms: 'worse',
+    yesterdayCourtMinutes: 0,
+    yesterdayCourtRpe: null,
+    todayCourtIntensity: 'none',
+    schemaVersion: 1,
+  };
+  const w1Symptoms = resolveChunkDayPolicies(week1, {
+    exercises,
+    profile: { context: baseContext, focus: 'balanced' },
+    time: 30,
+    today,
+    readiness: [worseReadiness],
+    chunkIndex: 0,
+    totalChunks: 2,
+  });
+  assert.equal(w1Symptoms.find(p => p.date === '2026-11-23').warmupMode, 'rest_recommended');
+  assert.equal(w1Symptoms.find(p => p.date === '2026-11-24').warmupMode, 'rest_recommended');
+  assert.equal(w1Symptoms.find(p => p.date === '2026-11-25').warmupMode, 'daily_warmup');
+  assert.equal(w1Symptoms.find(p => p.date === '2026-11-25').suggestedSessionType, 'training');
+
+  // 4) Block-level recoveryState: 'recover' keeps Week 1 gentle ('recovery') and progresses Week 2 back to 'training'
+  const recoverW1 = resolveChunkDayPolicies(week1, {
+    exercises,
+    profile: { context: { ...baseContext, recoveryState: 'recover' }, focus: 'balanced' },
+    time: 30,
+    today,
+    chunkIndex: 0,
+    totalChunks: 2,
+  });
+  const recoverW2 = resolveChunkDayPolicies(week2, {
+    exercises,
+    profile: { context: { ...baseContext, recoveryState: 'recover' }, focus: 'balanced' },
+    time: 30,
+    today,
+    chunkIndex: 1,
+    totalChunks: 2,
+  });
+  assert.ok(recoverW1.filter(p => p.isTrainingDay).every(p => p.warmupMode === 'daily_warmup' && p.suggestedSessionType === 'recovery'));
+  assert.ok(recoverW2.filter(p => p.isTrainingDay).every(p => p.warmupMode === 'daily_warmup' && p.suggestedSessionType === 'training'));
+});
+
+test('buildAIPeriodChunkPrompt enforces goal-driven split training and baseline-vs-daily-readiness separation while keeping all safety guards', () => {
+  const context = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    trainingDays: [1, 2, 3, 4, 5],
+    badmintonDays: [2, 5],
+    equipment: ['dumbbell', 'band'],
+  };
+  const prompt = buildAIPeriodChunkPrompt({
+    chunkDates: ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'],
+    chunkIndex: 1,
+    totalChunks: 4,
+    policies: resolveChunkDayPolicies(
+      ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'],
+      { exercises, profile: { context, focus: 'strength' }, time: 35, today: '2026-11-23', chunkIndex: 1, totalChunks: 4 },
+    ),
+    exercises,
+    profile: { context, focus: 'strength', time: '35' },
+    time: 35,
+    today: '2026-11-23',
+    range: { from: '2026-11-23', to: '2026-12-20' },
+    userGoal: '提升殺球與下肢急停爆發力',
+    includeReport: true,
+  });
+
+  // Goal-driven split training & baseline vs daily auto-regulation
+  assert.ok(!prompt.includes('每週通常安排 1–2 次主要肌力'), 'Old 1–2 strength-day cap must be removed');
+  assert.match(prompt, /切勿無故將訓練日改為 sessionType="rest"/);
+  assert.match(prompt, /基準課表 vs 單日即時微調原則/);
+  assert.match(prompt, /Daily Readiness/);
+  assert.match(prompt, /不要把該日取消成休息/);
+  assert.match(prompt, /肌群／動作模式分流與強度波動/);
+  assert.match(prompt, /A\/B 日分流原則/);
+
+  // All core safety guards preserved verbatim
+  assert.match(prompt, /切勿重複輸出這 8 個暖身 ID/);
+  assert.match(prompt, /warmup → skill → strength → accessory → recovery → cooldown/);
+  assert.match(prompt, /第一個 strength 動作\*\*必須提供 preparation 準備組\*\*/);
+  assert.match(prompt, /上限 24 次，且不與跳繩 I04 同日/);
+  assert.match(prompt, /只能引用 recentSummary 中真實存在的數字與事實/);
+  assert.ok(Buffer.byteLength(prompt, 'utf8') <= 56000);
+});
+
 

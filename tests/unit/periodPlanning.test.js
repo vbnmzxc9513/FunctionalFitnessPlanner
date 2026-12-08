@@ -154,3 +154,32 @@ test('a future plan before a future-start range does not establish taper familia
   assert.ok(withoutHistory.sessions.every(session => session.sessionType !== 'training'));
   assert.deepEqual(withUnperformedPlan.sessions, withoutHistory.sessions);
 });
+
+test('14-day Free Rules plan keeps Week 1 protective on fatigued or worsening today readiness while Week 2 returns to normal training', () => {
+  const today = '2026-10-19';
+  const fatiguedReadiness = {
+    date: today,
+    sleepHours: 5.5,
+    fatigue: 4,
+    soreness: 2,
+    symptoms: 'none',
+    yesterdayCourtMinutes: 60,
+    yesterdayCourtRpe: 6,
+    todayCourtIntensity: 'none',
+    schemaVersion: 1,
+  };
+  const fatigued = plan(today, '2026-11-01', { readiness: [fatiguedReadiness] });
+  assert.equal(fatigued.sessions.length, 14);
+  const week1Fatigued = fatigued.sessions.slice(0, 7);
+  const week2Fatigued = fatigued.sessions.slice(7);
+  assert.ok(week1Fatigued.every(session => session.sessionType !== 'training'), 'Week 1 must stay protective when today readiness has fatigue=4');
+  assert.ok(week2Fatigued.some(session => session.sessionType === 'training' && strength(session)), 'Week 2 must return to normal training with strength');
+
+  const worseReadiness = { ...fatiguedReadiness, fatigue: 1, symptoms: 'worse' };
+  const stopped = plan(today, '2026-11-01', { readiness: [worseReadiness] });
+  const week1Stopped = stopped.sessions.slice(0, 7);
+  const week2Stopped = stopped.sessions.slice(7);
+  assert.ok(week1Stopped.every(session => session.sessionType === 'rest' && session.routine.length === 0), 'Week 1 must rest on worsening today readiness');
+  assert.ok(week2Stopped.some(session => session.sessionType === 'training' && strength(session)), 'Week 2 must not be wiped out by today single-day readiness');
+});
+

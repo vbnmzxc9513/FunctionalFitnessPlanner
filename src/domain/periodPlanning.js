@@ -10,6 +10,7 @@ const DAY_MS = 86400000;
 const isoDay = date => new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
 const weekFor = date => getWeekString(new Date(`${date}T12:00:00`));
 const addDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+const daysApart = (later, earlier) => Math.round((Date.parse(`${later}T12:00:00Z`) - Date.parse(`${earlier}T12:00:00Z`)) / DAY_MS);
 
 export function defaultPlanningRange(today = localDate()) {
   if (!isCalendarDate(today)) throw new Error('INVALID_PLANNING_RANGE');
@@ -82,12 +83,19 @@ export function generatePeriodPlan(exercises, profile, range, {
   const history = [...unchanged, ...preserved];
   const hasStrength = session => session.routine.some(id => exercisePhase(session, id, exercises[resolveExerciseId(id, exercises)]) === 'strength');
   const sessions = []; const weeklySummaries = [];
+  const logList = Array.isArray(logs) ? logs : Object.values(logs || {});
+  const nonWorseningLogs = logList.filter(record => record?.symptoms !== 'worse' && record?.nextDay !== 'worse');
   for (const week of [...new Set(dates.map(weekFor))]) {
     const weekDates = dates.filter(date => weekFor(date) === week);
+    // Only apply today's single-day readiness and acute worsening-symptom logs when this week contains today or tomorrow.
+    const isAcuteWeek = weekDates.some(date => daysApart(date, today) <= 1);
     const plan = generateTemplatePlan(exercises, context, time, lang, {
       currentDate: today, currentWeek: week, focus,
       calendarDays: [1, 2, 3, 4, 5, 6, 7], inRangeDates: weekDates,
-      protectedDates: [...protectedSet], previousSessions: history, logs, progressByWeek, readiness,
+      protectedDates: [...protectedSet], previousSessions: history,
+      logs: isAcuteWeek ? logs : nonWorseningLogs,
+      progressByWeek,
+      readiness: isAcuteWeek ? readiness : [],
       lastWeekFeedback: progressByWeek[getWeekString(new Date(`${weekDates[0]}T12:00:00`), -1)]?.feedbackValue,
       previousPlan: { schedule: unchanged.filter(session => session.date < range.from && session.date <= today) },
     });

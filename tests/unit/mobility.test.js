@@ -97,15 +97,19 @@ test('AI receives bounded mobility facts and rules without raw resistance descri
   assert.ok(!prompt.includes('PRIVATE_RESISTANCE_NOTE'));
 });
 
-test('same-day readiness symptoms and fatigue keep their existing rest and recovery priority', () => {
+test('same-day readiness symptoms and fatigue keep Week 1 rest and recovery priority without wiping out Week 2', () => {
   const ready = { date: today, sleepHours: 8, fatigue: 0, soreness: 0, symptoms: 'worse', yesterdayCourtMinutes: 0, yesterdayCourtRpe: null, todayCourtIntensity: 'none', schemaVersion: 1 };
   const stopped = plan({ readiness: [ready] });
-  assert.ok(stopped.sessions.every(day => !day.routine.length));
+  assert.ok(stopped.sessions.slice(0, 7).every(day => !day.routine.length));
+  assert.ok(stopped.sessions.slice(7).some(day => day.sessionType === 'training'));
   const fatigued = plan({ readiness: [{ ...ready, symptoms: 'none', fatigue: 4 }] });
-  assert.ok(fatigued.sessions.filter(day => day.sessionType !== 'rest').every(day => isDailyWarmupComplete(day)));
-  assert.ok(fatigued.sessions.every(day => day.sessionType !== 'training'));
-  assert.ok(fatigued.sessions.some(day => day.warmupNote.includes('活動度重點')));
-  assert.ok(fatigued.sessions.filter(day => day.sessionType === 'recovery').flatMap(day => day.prescriptions).every(dose => dose.sets === 1));
+  const week1Fatigued = fatigued.sessions.slice(0, 7);
+  const week2Fatigued = fatigued.sessions.slice(7);
+  assert.ok(week1Fatigued.filter(day => day.sessionType !== 'rest').every(day => isDailyWarmupComplete(day)));
+  assert.ok(week1Fatigued.every(day => day.sessionType !== 'training'));
+  assert.ok(week1Fatigued.some(day => day.warmupNote.includes('活動度重點')));
+  assert.ok(week1Fatigued.filter(day => day.sessionType === 'recovery').flatMap(day => day.prescriptions).every(dose => dose.sets === 1));
+  assert.ok(week2Fatigued.some(day => day.sessionType === 'training'));
 });
 
 test('regional history during whole-week replanning does not reserve replaced future strength sessions', () => {

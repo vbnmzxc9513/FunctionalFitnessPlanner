@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Calendar,
   ChevronDown,
@@ -65,24 +66,24 @@ const FOCUS_OPTIONS = [
 const BODY_MOOD_OPTIONS = [
   {
     value: 'normal',
-    zhTitle: '狀態良好',
-    zhDesc: '按目標正常排課',
-    enTitle: 'Feeling good',
-    enDesc: 'Train as planned',
+    zhTitle: '標準推進',
+    zhDesc: '按目標完整排課，全力達成重點',
+    enTitle: 'Target pace',
+    enDesc: 'Full goal-driven training',
   },
   {
     value: 'tired',
-    zhTitle: '有點累',
-    zhDesc: '適度減量、加強恢復',
-    enTitle: 'A bit tired',
-    enDesc: 'Lighter load, more recovery',
+    zhTitle: '溫和減量',
+    zhDesc: '略降組數強度，仍維持訓練節奏',
+    enTitle: 'Lighter load',
+    enDesc: 'Moderate volume, keep momentum',
   },
   {
     value: 'care',
-    zhTitle: '有不適／緊繃',
-    zhDesc: '保守防護、避開高負荷',
-    enTitle: 'Sore / tight',
-    enDesc: 'Protective, avoid heavy load',
+    zhTitle: '保守防護',
+    zhDesc: '避開不適部位，強化穩定與活動度',
+    enTitle: 'Protective',
+    enDesc: 'Protect sore areas, focus on stability',
   },
 ];
 
@@ -698,6 +699,33 @@ export default function QuickPlanForm({
         </div>
       </details>
 
+      {/* Visible 1-Click Recovery Banner when healthStatus === 'restricted' */}
+      {context.healthStatus === 'restricted' && (
+        <div
+          data-testid="restricted-health-banner"
+          className="qpf-restricted-banner"
+          role="status"
+        >
+          <div className="qpf-restricted-banner-body">
+            <AlertTriangle size={18} className="qpf-restricted-banner-icon" aria-hidden="true" />
+            <p className="qpf-restricted-banner-text">
+              {en
+                ? '"Pain / treatment restriction" is active, which heavily limits exercises and volume (and may produce mostly rest days). Clear it if you are ready for normal training.'
+                : '目前已啟用「疼痛／治療受限」模式，系統會大幅限制動作與訓練量（可能排出大量休息日）。若已恢復正常，可一鍵解除。'}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="clear-restricted-health"
+            className="qpf-restricted-clear-btn"
+            disabled={busy}
+            onClick={() => updateContext({ healthStatus: 'unrestricted', healthNotes: '' })}
+          >
+            {en ? 'Clear restriction' : '解除受限，恢復正常排課'}
+          </button>
+        </div>
+      )}
+
       {/* Decision 1: Plan Length */}
       <section className="qpf-card" data-testid="quick-plan-range">
         <div className="qpf-card-head">
@@ -911,17 +939,17 @@ export default function QuickPlanForm({
         </div>
       </section>
 
-      {/* Decision 3: Body Status */}
+      {/* Decision 3: Block Intensity & Pacing */}
       <section className="qpf-card" data-testid="quick-plan-body">
         <div className="qpf-card-head">
           <h3 className="qpf-card-title">
             <span className="qpf-step-num" aria-hidden="true">3</span>
             <HeartPulse size={16} aria-hidden="true" />
-            {en ? 'Body Status' : '本週身體狀態'}
+            {en ? 'Block Intensity & Pacing' : '本段課表強度節奏'}
           </h3>
         </div>
 
-        <div className="qpf-mood-grid" role="group" aria-label={en ? 'Body status' : '本週身體狀態'}>
+        <div className="qpf-mood-grid" role="group" aria-label={en ? 'Block intensity and pacing' : '本段課表強度節奏'}>
           {BODY_MOOD_OPTIONS.map(option => {
             const active = bodyMood === option.value;
             return (
@@ -940,6 +968,12 @@ export default function QuickPlanForm({
             );
           })}
         </div>
+
+        <p className="qpf-pacing-note">
+          {en
+            ? 'Planning focuses on your block goals. If you feel tired on a specific day, adjust just that day via Today → Daily Readiness.'
+            : '排課以達成長期目標為主；單日若臨時疲勞或沒睡好，可在「今天 → 今日狀態」即時微調當天課表。'}
+        </p>
 
         {bodyMood !== 'normal' && (
           <div className="qpf-body-details">
