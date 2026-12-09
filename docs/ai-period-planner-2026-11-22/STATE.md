@@ -70,6 +70,17 @@
     - `npm run build --prefix functions && npm test --prefix functions`: **PASS** (`build-shared.mjs` exit 0; **10/10** `aiTrial.test.js` pass).
     - `node scripts/ai-period-planner-smoke.mjs` (exercising SSE `:streamGenerateContent` mock) & `node scripts/ai-coach-smoke.mjs`: **PASS** at **320px, 390px, and 1440px** (0 overflow, 0 page errors, 0 unexpected external requests; mocked Gemini).
   - **Remaining sandbox limits**: No live real-Gemini API call, real mobile sleep/wake network test, or deployed Cloud Functions invocation was executed in this sandbox.
+- **Empty-routine training-day guard, reconciler fallback population & target duration band guidance (2026-12-09)**:
+  - **Touched files**: `src/domain/aiPeriodPlanning.js`, `tests/unit/aiPeriodPlanning.test.js`.
+  - **Changes**:
+    - Added `MAIN_TRAINING_PHASES` (`skill`/`strength`/`accessory`) validation in `mergeAndValidateAIPeriodChunk` throwing `AI_TRAINING_MAIN_MISSING:${date}` whenever `sessionType="training"` lacks main training exercises (while continuing to allow `recovery` and `rest` days to omit extras), paired with a targeted retry `correctionHint` in `generateAIPeriodPlan`.
+    - Replaced silent warm-up-only `recovery` collapse in `reconcileAIPeriodDay` with `populateFallbackMainExercises` when `sessionType="training"` lacks main exercises and `policy.remainingMinutes >= 5` (adopting eligible reference main moves and/or day-rotated balanced `lower`/`upper`/`core`/`skill`/`other` exercises, cloning extras inside `buildSession`, preserving locked 8-item warm-up, jump contacts <= 24 / no I04 conflict, `preparation` on first strength, protected dates, and `<= dailyTime`), falling back to `recovery` only when `remainingMinutes < 5` or zero eligible main exercises exist.
+    - Added `trainingDurationTargets(dailyTime, exercises)` in `buildAIPeriodChunkPrompt` (e.g., `34–43` min and `4–6` main moves for 45 min), removed under-fill phrasing (`（上限，不必用滿）`), and explicitly forbade empty `routine: []` on `sessionType="training"` within the 56 KB prompt budget.
+  - **Verification**:
+    - `npm run check`: **PASS** — ESLint 0 errors/0 warnings; **398/398** unit tests pass (including 4 new tests in `tests/unit/aiPeriodPlanning.test.js`, 18/18 in suite); Vite production build clean with lazy chunks preserved (`PeriodAnalyticsCharts` 8.12 kB, `AICoachDrawer` 12.77 kB, `AiAuthBar` 14.32 kB, `PeriodWorkspace` 113.44 kB, `markdown` 117.59 kB, `charts` 348.87 kB).
+    - `npm run build --prefix functions && npm test --prefix functions`: **PASS** (`node build-shared.mjs` exit 0; **10/10** `aiTrial.test.js` pass).
+    - `node scripts/ai-period-planner-smoke.mjs` & `node scripts/ai-coach-smoke.mjs`: **PASS** at **320px, 390px, and 1440px** (0 overflow, 0 page errors, mocked Gemini).
+  - **Remaining sandbox limits**: No live real-Gemini API call or deployed Cloud Functions invocation was executed in this sandbox.
 
 ## Remaining operator actions & gaps (outside VM)
 - Production Firebase deployment requires authenticated Firebase CLI on the project owner's machine:

@@ -8,6 +8,7 @@ import {
   buildAIPeriodChunkPrompt,
   formatCoachReportMarkdown,
   generateAIPeriodPlan,
+  mergeAndValidateAIPeriodChunk,
   parseCoachReportMarkdown,
   resolveChunkDayPolicies,
   splitPeriodIntoChunks,
@@ -837,5 +838,275 @@ test('buildAIPeriodChunkPrompt enforces goal-driven split training and baseline-
   assert.match(prompt, /只能引用 recentSummary 中真實存在的數字與事實/);
   assert.ok(Buffer.byteLength(prompt, 'utf8') <= 56000);
 });
+
+test('mergeAndValidateAIPeriodChunk strict mode throws AI_TRAINING_MAIN_MISSING when training day returns empty routine or only locked warm-up IDs', () => {
+  const context = { ...DEFAULT_PLANNING_CONTEXT, trainingDays: [3], badmintonDays: [] };
+  const date = '2026-12-09'; // Wednesday (ISO day 3)
+  const policies = resolveChunkDayPolicies([date], {
+    exercises,
+    profile: { context, focus: 'balanced' },
+    time: 45,
+    today: date,
+  });
+
+  // Case 1: sessionType="training" with routine: []
+  assert.throws(
+    () => mergeAndValidateAIPeriodChunk({
+      days: [{
+        date,
+        name: '核心抗旋與下肢推進',
+        theme: '核心抗旋與下肢推進',
+        concept: '強化單腿穩定與核心控制。',
+        coachAdvice: '保持專注。',
+        sessionType: 'training',
+        warmupNote: '先完成八段動態暖身。',
+        cooldownNote: '緩慢呼吸收操。',
+        routine: [],
+        prescriptions: [],
+      }],
+    }, {
+      chunkDates: [date],
+      policies,
+      exercises,
+      context,
+      dailyTime: 45,
+      reconcile: false,
+    }),
+    new RegExp(`AI_TRAINING_MAIN_MISSING:${date}`),
+  );
+
+  // Case 2: sessionType="training" returning only locked warm-up IDs
+  assert.throws(
+    () => mergeAndValidateAIPeriodChunk({
+      days: [{
+        date,
+        name: '上肢推拉與旋轉肌穩定',
+        theme: '上肢推拉與旋轉肌穩定',
+        concept: '保護肩關節與穩定推拉。',
+        coachAdvice: '控制動作節奏。',
+        sessionType: 'training',
+        warmupNote: '先完成八段動態暖身。',
+        cooldownNote: '緩慢呼吸收操。',
+        routine: [...DAILY_WARMUP_IDS],
+        prescriptions: DAILY_WARMUP_IDS.map(id => ({
+          id, sets: 1, value: '6', unit: 'reps', restSeconds: 0, perSide: false, phase: 'warmup',
+        })),
+      }],
+    }, {
+      chunkDates: [date],
+      policies,
+      exercises,
+      context,
+      dailyTime: 45,
+      reconcile: false,
+    }),
+    new RegExp(`AI_TRAINING_MAIN_MISSING:${date}`),
+  );
+});
+
+test('generateAIPeriodPlan retries with AI_TRAINING_MAIN_MISSING correction hint when attempt 0 returns empty training routine', async () => {
+  const context = { ...DEFAULT_PLANNING_CONTEXT, trainingDays: [3], badmintonDays: [] };
+  const date = '2026-12-09'; // Wednesday (ISO day 3)
+  let attempts = 0;
+  const seenPrompts = [];
+
+  const result = await generateAIPeriodPlan({
+    exercises,
+    profile: { context, focus: 'balanced', time: '45' },
+    range: { from: date, to: date },
+    today: date,
+    lang: 'zh',
+    callChunk: async ({ prompt, includeReport }) => {
+      attempts += 1;
+      seenPrompts.push(prompt);
+      if (attempts === 1) {
+        return {
+          days: [{
+            date,
+            name: '核心抗旋與下肢推進',
+            theme: '核心抗旋與下肢推進',
+            concept: '強化下肢推進與核心抗旋。',
+            coachAdvice: '維持流暢節奏。',
+            sessionType: 'training',
+            warmupNote: '先完成八段動態暖身。',
+            cooldownNote: '放鬆伸展收尾。',
+            routine: [],
+            prescriptions: [],
+          }],
+        };
+      }
+      return mockChunkResponse(prompt, includeReport);
+    },
+  });
+
+  assert.equal(attempts, 2, 'Empty training routine on attempt 0 must trigger strict retry');
+  assert.match(seenPrompts[1], /AI_TRAINING_MAIN_MISSING/);
+  assert.match(seenPrompts[1], /34–43/);
+  assert.match(seenPrompts[1], /NEVER return routine: \[\]/);
+  const day = result.sessions[0];
+  assert.equal(day.sessionType, 'training');
+  assert.equal(isDailyWarmupComplete(day), true);
+  const mainCount = day.prescriptions.filter(d => ['skill', 'strength', 'accessory'].includes(d.phase)).length;
+  assert.ok(mainCount >= 1, `Expected real main training exercises after retry, got ${mainCount}`);
+});
+
+test('generateAIPeriodPlan reconciler populates balanced main exercises on persistent empty 45-min training days instead of collapsing to 7-min recovery', async () => {
+  const { estimateSessionMinutes } = await import('../../src/domain/sessions.js');
+  const { planningExercises } = await import('../../src/domain/planning.js');
+  const context = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    trainingDays: [3, 4, 5],
+    badmintonDays: [5],
+    equipment: ['dumbbell', 'band'],
+  };
+  const eligible = planningExercises(exercises, context);
+  let attempts = 0;
+
+  // Both Attempt 0 and Attempt 1 return sessionType="training" with routine: [] on all 3 days (including court day 12/11)
+  const result = await generateAIPeriodPlan({
+    exercises,
+    profile: { context, focus: 'balanced', time: '45' },
+    range: { from: '2026-12-09', to: '2026-12-11' },
+    today: '2026-12-09',
+    lang: 'zh',
+    callChunk: async ({ includeReport }) => {
+      attempts += 1;
+      return {
+        days: [
+          {
+            date: '2026-12-09',
+            name: '核心抗旋與下肢推進',
+            theme: '核心抗旋與下肢推進',
+            concept: '強化單腿穩定。',
+            coachAdvice: '維持控制。',
+            sessionType: 'training',
+            warmupNote: '八段動態暖身。',
+            cooldownNote: '輕鬆收尾。',
+            routine: [],
+            prescriptions: [],
+          },
+          {
+            date: '2026-12-10',
+            name: '上肢推拉與旋轉肌穩定',
+            theme: '上肢推拉與旋轉肌穩定',
+            concept: '保護肩胛與旋轉肌。',
+            coachAdvice: '控制動作幅度。',
+            sessionType: 'training',
+            warmupNote: '八段動態暖身。',
+            cooldownNote: '輕鬆收尾。',
+            routine: [],
+            prescriptions: [],
+          },
+          {
+            date: '2026-12-11',
+            name: '下肢髖鉸鏈與步法協調',
+            theme: '下肢髖鉸鏈與步法協調',
+            concept: '球日銜接穩定控制。',
+            coachAdvice: '保留餘力迎戰球局。',
+            sessionType: 'training',
+            warmupNote: '八段動態暖身。',
+            cooldownNote: '輕鬆收尾。',
+            routine: [],
+            prescriptions: [],
+          },
+        ],
+        ...(includeReport ? {
+          report: {
+            reviewAndPraise: '持續保持每週穩定訓練節奏很棒！',
+            reminders: ['週五為球日，注意負荷分配。'],
+            planOverview: '本週兼顧下肢推進、上肢推拉與核心穩定。',
+            checkpoints: '觀察翌日肌肉反應調整強度。',
+          },
+        } : {}),
+      };
+    },
+  });
+
+  assert.equal(attempts, 2, 'Should retry once before deterministic reconciliation');
+  assert.equal(result.sessions.length, 3);
+  for (const day of result.sessions) {
+    assert.equal(day.sessionType, 'training', `${day.date} must stay training instead of collapsing to recovery`);
+    assert.equal(isDailyWarmupComplete(day), true, `${day.date} must preserve locked 8-item warm-up`);
+    assert.deepEqual(day.routine.slice(0, 8), [...DAILY_WARMUP_IDS]);
+    const mainDoses = day.prescriptions.filter(d => ['skill', 'strength', 'accessory'].includes(d.phase));
+    assert.ok(mainDoses.length >= 2, `${day.date} should have >= 2 main exercises (got ${mainDoses.length})`);
+    const mins = estimateSessionMinutes(day, eligible);
+    assert.ok(mins >= 15 && mins <= 45, `${day.date} should be 15–45 min (got ${mins}m)`);
+    const firstStrength = day.prescriptions.find(d => d.phase === 'strength');
+    if (firstStrength) {
+      assert.ok(firstStrength.preparation, `${day.date} first strength move must include preparation`);
+    }
+  }
+
+  // Verify true fallback to recovery ONLY when remainingMinutes < 5
+  const tightPolicy = [{
+    date: '2026-12-09',
+    day: 3,
+    week: '2026-W50',
+    protected: false,
+    isTrainingDay: true,
+    isCourtDay: false,
+    warmupMode: 'daily_warmup',
+    warmupMinutes: 6,
+    remainingMinutes: 3,
+    remainingSlots: 16,
+    suggestedSessionType: 'training',
+  }];
+  const tightResult = mergeAndValidateAIPeriodChunk({
+    days: [{
+      date: '2026-12-09',
+      name: '短時間日',
+      theme: '短時間活動',
+      concept: '',
+      coachAdvice: '',
+      sessionType: 'training',
+      warmupNote: '八段動態暖身。',
+      cooldownNote: '放鬆收尾。',
+      routine: [],
+      prescriptions: [],
+    }],
+  }, {
+    chunkDates: ['2026-12-09'],
+    policies: tightPolicy,
+    exercises,
+    context,
+    dailyTime: 10,
+    reconcile: true,
+  });
+  assert.equal(tightResult.sessions[0].sessionType, 'recovery', 'Should fall back to recovery when remainingMinutes < 5');
+});
+
+test('buildAIPeriodChunkPrompt with time=45 specifies 34–43 min target duration band, 4–6 main exercise count, and forbids empty training routines', () => {
+  const context = {
+    ...DEFAULT_PLANNING_CONTEXT,
+    trainingDays: [1, 2, 3, 4, 5],
+    badmintonDays: [2, 5],
+    equipment: ['dumbbell', 'band'],
+  };
+  const dates = ['2026-12-09', '2026-12-10', '2026-12-11'];
+  const policies = resolveChunkDayPolicies(dates, {
+    exercises,
+    profile: { context, focus: 'balanced' },
+    time: 45,
+    today: '2026-12-09',
+  });
+  const prompt = buildAIPeriodChunkPrompt({
+    chunkDates: dates,
+    policies,
+    exercises,
+    profile: { context, focus: 'balanced', time: '45' },
+    time: 45,
+    today: '2026-12-09',
+    includeReport: true,
+  });
+
+  assert.ok(!prompt.includes('（上限，不必用滿）'), 'Timid under-fill phrasing must be removed');
+  assert.match(prompt, /34–43 分鐘/);
+  assert.match(prompt, /4–6 項主訓練動作/);
+  assert.match(prompt, /絕對不可輸出空的 routine: \[\]/);
+  assert.match(prompt, /絕不可用於 sessionType="training"/);
+  assert.ok(Buffer.byteLength(prompt, 'utf8') <= 56000, 'Prompt must stay within 56KB budget');
+});
+
 
 

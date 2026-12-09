@@ -66,6 +66,18 @@ export function lockedWarmupMinutes(exercises, phase = 'warmup') {
   return section ? Math.ceil(section.seconds / 60) : 10;
 }
 
+const MAIN_TRAINING_PHASES = new Set(['skill', 'strength', 'accessory']);
+
+function trainingDurationTargets(dailyTime, exercises) {
+  const safeTime = Number(dailyTime) || 30;
+  const targetMin = safeTime >= 25
+    ? Math.max(lockedWarmupMinutes(exercises) + 8, Math.round(safeTime * 0.75))
+    : Math.max(5, Math.round(safeTime * 0.7));
+  const targetMax = Math.max(targetMin, safeTime - 2);
+  const mainCountHint = safeTime >= 40 ? '4–6' : safeTime >= 25 ? '3–5' : '2–3';
+  return { targetMin, targetMax, mainCountHint };
+}
+
 /** Estimate total minutes occupied by user-pinned daily must-have warm-up & exercises. */
 export function estimateDailyRequiredMinutes(exercises = {}, context = {}) {
   const normalized = normalizePlanningContext(context);
@@ -385,22 +397,23 @@ export function buildAIPeriodChunkPrompt({
     const warmupRuleIntro = context.dailyRequiredWarmup
       ? `使用者已勾選「八段動態拉伸為每日暖身必須」。`
       : `使用者本次未鎖定八段動態拉伸，請依各日訓練主題在每個 training 日自行安排合適的 warmup 動作。`;
+    const { targetMin, targetMax, mainCountHint } = trainingDurationTargets(dailyTime, exercises);
 
     return `你是一位專業且溫暖的羽球功能性體能教練，正在為學員規劃日期原生課表（第 ${chunkIndex + 1} / ${totalChunks} 週，完整期間 ${range?.from || chunkDates[0]} 至 ${range?.to || chunkDates.at(-1)}）。
 你的目標是全面照顧羽球運動表現：下肢蹲／分腿煞車與蹬伸、髖鉸鏈（臀腿後）、上肢推與拉、肩胛／旋轉肌／前鋸肌穩定、核心抗旋轉、低量步法／爆發協調，以及八大關節活動度（胸椎、肩胸、髖前側、髖旋轉、內收肌、股四頭、腿後側、踝小腿）輪替。
 
 【本次需編排的日期與規則】
-今天：${today}；每日額外體能時間上限：${dailyTime} 分鐘（上限，不必用滿）；目標方向：${focus}。
+今天：${today}；每日額外體能時間上限：${dailyTime} 分鐘（sessionType="training" 訓練日目標總時長 **${targetMin}–${targetMax} 分鐘**，含暖身；除非 recoveryState="reduce"，請確實填滿目標時長帶，**絕對不可將訓練日留空**）；目標方向：${focus}。
 僅為以下 editableDates 輸出 days 陣列（每天恰一筆，日期必須完全一致，不可包含受保護日期）：
 ${JSON.stringify(editableDates)}
 
 【每日必須與暖身規則（非常重要）】
 ${warmupRuleIntro}
 1. 凡是 warmupMode === "daily_warmup" 的日期：系統會自動在開頭加入標準八段動態暖身（動態嬰兒式後坐、偉大拉伸、貓牛式、徒手Y/T、前鋸肌牆推、胸椎開書、90/90髖轉換、下犬式交替踩跟，共 8 項獨立紀錄，已占用約 ${lockedWarmupMinutes(exercises)} 分鐘）。
-   - 若你將該日排為 sessionType="training"：只需輸出主訓練與收操（phase 限用 skill / strength / accessory / cooldown），**切勿重複輸出這 8 個暖身 ID**，且剩餘動作總時間不可超過 remainingMinutes、數量不可超過 remainingSlots。
-   - 若你將該日排為 sessionType="recovery"：系統自動以這 8 項動態拉伸作為主要恢復內容，你可將 routine/prescriptions 留空陣列，或再補 1–2 項安全 cooldown 拉伸（不可放肌力／跳躍／上肢負重）。
-   - 若你將該日排為 sessionType="rest"：routine 與 prescriptions 必須皆為空陣列 []。
-2. 凡是 warmupMode === "custom" 的日期（未鎖定八段暖身／短課／受限恢復／健康限制／未確認熟悉的賽前）：系統不鎖定八段暖身。若排 training 須自行包含至少 1 項安全 warmup 動作；若排 recovery 僅用 warmup/recovery/cooldown；若受限嚴重則排 rest。
+   - 若你將該日排為 sessionType="training"：**絕對不可輸出空的 routine: [] / prescriptions: [] 或只放暖身／收操**！必須輸出 ${mainCountHint} 項主訓練動作（phase 限用 skill / strength / accessory，依每日時長排 2–4 組）＋ 1–2 項 cooldown 拉伸，讓含八段暖身後的總時長紮實落在 **${targetMin}–${targetMax} 分鐘**（且不超過 ${dailyTime} 分鐘）；**切勿重複輸出這 8 個暖身 ID**，且剩餘動作總時間不可超過 remainingMinutes、數量不可超過 remainingSlots。
+   - 若你將該日排為 sessionType="recovery"：系統自動以這 8 項動態拉伸作為主要恢復內容，僅此恢復情境（或 rest 日）才可將 routine/prescriptions 留空陣列 []，也可再補 1–2 項安全 cooldown 拉伸（不可放肌力／跳躍／上肢負重）。
+   - 若你將該日排為 sessionType="rest"：routine 與 prescriptions 必須皆為空陣列 []。**留空 routine: [] 僅限 sessionType="rest" 或依賴八段流程的 sessionType="recovery"，絕不可用於 sessionType="training"。**
+2. 凡是 warmupMode === "custom" 的日期（未鎖定八段暖身／短課／受限恢復／健康限制／未確認熟悉的賽前）：系統不鎖定八段暖身。若排 training 須自行包含至少 1 項安全 warmup 動作與 ${mainCountHint} 項主訓練動作（不可留空）；若排 recovery 僅用 warmup/recovery/cooldown；若受限嚴重則排 rest。
 3. 凡是 warmupMode === "none"（非可訓練星期）：必須輸出 sessionType="rest"、routine=[]、prescriptions=[]。
 4. 若 warmupMode === "rest_recommended"：建議安排 sessionType="rest"（routine=[]）；若安排極輕 recovery，必須提供 1–2 項安全活動度／呼吸動作（不可留空陣列），並於 coachAdvice 說明原因。
 ${dailyRequiredBlock}
@@ -448,7 +461,7 @@ ${JSON.stringify({
    - 每個 training 日的第一個 strength 動作**必須提供 preparation 準備組**（sets 1–2、value "4–6" 或短秒數、restSeconds 0–120、具體輕量暖身指令 instruction）。
    - 參考候選動作的 jumpContacts：額外 E 類跳躍單日總落地（jumpContacts × sets × 最大次數 × 雙側2）上限 24 次，且不與跳繩 I04 同日。
    - 預設採八段動態拉伸暖身（不以 bf_A01 取代暖身），若學員明確手選 bf_A01 或 bf_I01–I04 可依時間與負荷納入 accessory／恢復有氧槽位。
-5. 時間控管：請直接加總所選候選動作的 estMin（含雙側、組間休息與轉換；若增減組數或加上準備組請依比例估算），務必安全落在各日 remainingMinutes 內且總時間不超過每日上限 ${dailyTime} 分鐘；估時會對每個階段無條件進位，請預留 2–3 分鐘安全緩衝，不足時減少組數或動作數，不硬塞。
+5. 時間控管與目標時長帶：請直接加總所選候選動作的 estMin（含雙側、組間休息與轉換；若增減組數或加上準備組請依比例估算）。除非 profile.recoveryState="reduce"，每個 sessionType="training" 訓練日**絕不可留空**，請輸出 ${mainCountHint} 項主訓練動作（strength / skill / accessory，依每日時長給 2–4 組）＋ 1–2 項 cooldown 拉伸，讓含鎖定暖身的總時長紮實落在 **${targetMin}–${targetMax} 分鐘**區間，且絕不超過每日上限 ${dailyTime} 分鐘；估時會對每個階段無條件進位，請預留約 2 分鐘安全緩衝，接近上限時微調組數或動作數。
 6. 劑量限制：sets 1–5 整數；value 為數字或範圍如 "8–10"（reps/seconds/breaths 上限 120，minutes 上限 ${dailyTime}）；restSeconds 0–300 整數；preparation 的 value reps/breaths 上限 8、seconds 上限 30。
 7. 精簡文字以加速完整輸出：每天提供非空 theme（當日重點，<= 15字），且 concept（與羽球動作的動力鏈連結）、coachAdvice（與球日銜接與當日體感提醒）、warmupNote（說明暖身與主項銜接）、cooldownNote（說明收尾安排或省略原因）各限 **1 句精簡短句（<= 45字 / 約 18 英文詞）**，具體、溫暖、無冗詞，確保 JSON 快速且完整收尾。
 ${reportInstructions}${correctionBlock}
@@ -606,6 +619,205 @@ function sanitizeReferenceFallback(date, policy, eligible, dailyTime, lang) {
   return sanitizePeriodSession(buildRestDay(date, policy, null, lang), { exercises: eligible, dailyTime });
 }
 
+function buildDefaultExerciseDose(id, exercise, { sessionType = 'training', dailyTime = 30, rawDose = null, lang = 'zh' } = {}) {
+  const starter = exercise.prescription || prescription(id, exercise.type, 1, exercise);
+  let phase = rawDose && SESSION_PHASES.includes(rawDose.phase)
+    ? rawDose.phase
+    : exercisePhase({ sessionType }, id, exercise);
+  if (SKILL_CATEGORIES.has(exercise.category)) phase = 'skill';
+  if (id === 'bf_A01' && ['warmup', 'recovery'].includes(phase)) phase = 'accessory';
+  const unit = rawDose && VALID_DOSE_UNITS.has(rawDose.unit)
+    ? rawDose.unit
+    : (VALID_DOSE_UNITS.has(starter?.unit) ? starter.unit : 'reps');
+  const maxVal = unit === 'minutes' ? dailyTime : 120;
+  const sets = clampInt(rawDose?.sets, 1, 5, clampInt(starter?.sets, 1, 5, 2));
+  const value = normalizeDoseValue(rawDose?.value ?? starter?.value ?? '8', unit, maxVal, String(starter?.value ?? '8'));
+  const restSeconds = clampInt(rawDose?.restSeconds, 0, 300, clampInt(starter?.restSeconds, 0, 300, phase === 'cooldown' ? 15 : 45));
+  const perSide = typeof rawDose?.perSide === 'boolean' ? rawDose.perSide : !!starter?.perSide;
+  const dose = { id, sets, value, unit, restSeconds, perSide, phase };
+  if (rawDose?.preparation !== undefined && ['strength', 'accessory'].includes(phase)) {
+    dose.preparation = normalizePreparation(rawDose.preparation, perSide, lang);
+  }
+  return dose;
+}
+
+function populateFallbackMainExercises({
+  existingExtras,
+  policy,
+  eligible,
+  dailyTime,
+  lang,
+  isLockedWarmup,
+  requiredSet,
+  maxExtras,
+  buildSession,
+}) {
+  const { targetMin, targetMax } = trainingDurationTargets(dailyTime, eligible);
+  const desiredMainCount = dailyTime >= 40 ? 5 : dailyTime >= 35 ? 4 : dailyTime >= 25 ? 3 : 2;
+
+  const canAcceptDose = (list, dose) => {
+    if (list.length >= maxExtras) return false;
+    if (list.some(item => item.id === dose.id)) return false;
+    if (isLockedWarmup && LOCKED_WARMUP_SET.has(dose.id)) return false;
+    if (!Object.hasOwn(eligible, dose.id)) return false;
+    const trial = [...list, dose];
+    const hasJumps = trial.some(item => eligible[item.id]?.jumpContacts && item.unit === 'reps');
+    if (hasJumps && trial.some(item => eligible[item.id]?.catalogCode === 'I04')) return false;
+    if (computeJumpContacts(trial, eligible) > 24) return false;
+    return estimateSessionMinutes(buildSession('training', trial), eligible) <= dailyTime;
+  };
+
+  const tryAddDose = (list, rawDose) => {
+    for (let sets = rawDose.sets; sets >= 1; sets -= 1) {
+      const candidateDose = sets === rawDose.sets ? rawDose : { ...rawDose, sets };
+      if (canAcceptDose(list, candidateDose)) {
+        list.push(candidateDose);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const fillList = baseList => {
+    const extras = baseList.map(dose => (dose.preparation
+      ? { ...dose, preparation: { ...dose.preparation } }
+      : { ...dose }));
+    const countMain = () => extras.filter(dose => MAIN_TRAINING_PHASES.has(dose.phase)).length;
+
+    // 1) Adopt eligible non-warmup main exercises from policy._referenceSession if available.
+    const refPrescriptions = Array.isArray(policy._referenceSession?.prescriptions)
+      ? policy._referenceSession.prescriptions
+      : [];
+    for (const rawDose of refPrescriptions) {
+      if (!rawDose || typeof rawDose.id !== 'string' || !Object.hasOwn(eligible, rawDose.id)) continue;
+      if (LOCKED_WARMUP_SET.has(rawDose.id)) continue;
+      const ex = eligible[rawDose.id];
+      if (ex.active === false || ex.deleted) continue;
+      const normalized = buildDefaultExerciseDose(rawDose.id, ex, { sessionType: 'training', dailyTime, rawDose, lang });
+      if (!MAIN_TRAINING_PHASES.has(normalized.phase)) continue;
+      tryAddDose(extras, normalized);
+    }
+
+    // 2) Deterministically select balanced eligible main exercises if still empty or underfilled.
+    if (countMain() < desiredMainCount) {
+      const buckets = { lower: [], upper: [], core: [], skill: [], other: [] };
+      const sortedEntries = Object.entries(eligible)
+        .filter(([id, ex]) => ex && ex.active !== false && !ex.deleted && !LOCKED_WARMUP_SET.has(id) && id !== 'bf_A01')
+        .sort(([idA, exA], [idB, exB]) => (
+          Number(!!exA.advanced) - Number(!!exB.advanced)
+          || Number((exA.jumpContacts || 0) > 0) - Number((exB.jumpContacts || 0) > 0)
+          || Number(!!exB.priority) - Number(!!exA.priority)
+          || idA.localeCompare(idB)
+        ));
+
+      for (const [id, ex] of sortedEntries) {
+        let phase = exercisePhase({ sessionType: 'training' }, id, ex);
+        if (SKILL_CATEGORIES.has(ex.category)) phase = 'skill';
+        if (!MAIN_TRAINING_PHASES.has(phase)) continue;
+        if (ex.category === 'lower' || ex.type === 'lower') buckets.lower.push(id);
+        else if (ex.category === 'upper' || ex.type === 'upper_push' || ex.type === 'upper_pull') buckets.upper.push(id);
+        else if (ex.category === 'core' || ex.type === 'core') buckets.core.push(id);
+        else if (SKILL_CATEGORIES.has(ex.category) || phase === 'skill') buckets.skill.push(id);
+        else buckets.other.push(id);
+      }
+
+      const dayOffset = Math.max(0, (Number(policy.day) || 1) - 1);
+      const rotate = arr => (arr.length > 1 ? [...arr.slice(dayOffset % arr.length), ...arr.slice(0, dayOffset % arr.length)] : arr);
+      const rotated = {
+        lower: rotate(buckets.lower),
+        upper: rotate(buckets.upper),
+        core: rotate(buckets.core),
+        skill: rotate(buckets.skill),
+        other: rotate(buckets.other),
+      };
+      const cursors = { lower: 0, upper: 0, core: 0, skill: 0, other: 0 };
+      const pickNextFrom = key => {
+        const list = rotated[key];
+        while (cursors[key] < list.length) {
+          const id = list[cursors[key]];
+          cursors[key] += 1;
+          if (!extras.some(item => item.id === id)) return id;
+        }
+        return null;
+      };
+
+      const order = policy.isCourtDay
+        ? ['upper', 'core', 'lower', 'skill', 'upper', 'core', 'other']
+        : ['lower', 'upper', 'core', 'lower', 'upper', 'skill', 'core', 'other'];
+
+      for (const bucketKey of order) {
+        if (countMain() >= desiredMainCount) break;
+        if (countMain() >= 2 && estimateSessionMinutes(buildSession('training', extras), eligible) >= targetMax) break;
+        const nextId = pickNextFrom(bucketKey);
+        if (!nextId) continue;
+        const dose = buildDefaultExerciseDose(nextId, eligible[nextId], { sessionType: 'training', dailyTime, lang });
+        tryAddDose(extras, dose);
+      }
+
+      if (countMain() < desiredMainCount) {
+        for (const bucketKey of ['lower', 'upper', 'core', 'skill', 'other']) {
+          let nextId = pickNextFrom(bucketKey);
+          while (nextId && countMain() < desiredMainCount) {
+            if (countMain() >= 2 && estimateSessionMinutes(buildSession('training', extras), eligible) >= targetMax) break;
+            const dose = buildDefaultExerciseDose(nextId, eligible[nextId], { sessionType: 'training', dailyTime, lang });
+            tryAddDose(extras, dose);
+            nextId = pickNextFrom(bucketKey);
+          }
+        }
+      }
+    }
+
+    // 3) On >= 35 min days, modestly add 1 set (up to 3) on non-jump main moves if still below targetMin.
+    if (dailyTime >= 35 && countMain() > 0 && estimateSessionMinutes(buildSession('training', extras), eligible) < targetMin) {
+      for (const dose of extras) {
+        if (estimateSessionMinutes(buildSession('training', extras), eligible) >= targetMin) break;
+        if (!['strength', 'accessory'].includes(dose.phase) || dose.sets >= 3) continue;
+        if (eligible[dose.id]?.jumpContacts) continue;
+        const prevSets = dose.sets;
+        dose.sets = prevSets + 1;
+        if (estimateSessionMinutes(buildSession('training', extras), eligible) > targetMax) {
+          dose.sets = prevSets;
+        }
+      }
+    }
+
+    // 4) Optionally add 1 cooldown stretch if room on >= 25 min training days.
+    if (countMain() > 0 && dailyTime >= 25 && !extras.some(dose => dose.phase === 'cooldown') && extras.length < maxExtras) {
+      const refCooldown = refPrescriptions.find(
+        dose => dose && dose.phase === 'cooldown' && Object.hasOwn(eligible, dose.id) && !LOCKED_WARMUP_SET.has(dose.id) && !extras.some(item => item.id === dose.id),
+      );
+      const cooldownId = refCooldown?.id || Object.keys(eligible).find(
+        id => !LOCKED_WARMUP_SET.has(id)
+          && !extras.some(item => item.id === id)
+          && eligible[id]?.active !== false
+          && !eligible[id]?.deleted
+          && eligible[id]?.category === 'recovery',
+      );
+      if (cooldownId) {
+        const cooldownDose = buildDefaultExerciseDose(cooldownId, eligible[cooldownId], {
+          sessionType: 'training',
+          dailyTime,
+          rawDose: refCooldown || null,
+          lang,
+        });
+        cooldownDose.phase = 'cooldown';
+        tryAddDose(extras, cooldownDose);
+      }
+    }
+
+    return extras;
+  };
+
+  let populated = fillList(existingExtras);
+  if (!populated.some(dose => MAIN_TRAINING_PHASES.has(dose.phase))) {
+    const trimmed = existingExtras.filter(dose => requiredSet.has(dose.id) || !['cooldown', 'recovery'].includes(dose.phase));
+    if (trimmed.length < existingExtras.length) {
+      populated = fillList(trimmed);
+    }
+  }
+  return populated;
+}
+
 /**
  * Deterministically repair minor LLM output slips (formatting, missing preparation,
  * phase mislabels, ineligible/duplicate IDs, jump volume > 24, or mild duration overshoot)
@@ -716,7 +928,10 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
     if (isLockedWarmup && type !== 'rest') {
       locked = dailyWarmupPrescriptions(type === 'recovery' ? 'recovery' : 'warmup');
     }
-    const orderedExtras = normalizePhaseOrder(extras.map(d => d.id), extras).prescriptions;
+    const clonedExtras = extras.map(dose => (dose.preparation
+      ? { ...dose, preparation: { ...dose.preparation } }
+      : { ...dose }));
+    const orderedExtras = normalizePhaseOrder(clonedExtras.map(d => d.id), clonedExtras).prescriptions;
     // Keep locked 8-item dynamic warm-up pinned at indices 0..7.
     const combinedPrescriptions = isLockedWarmup
       ? [...locked, ...orderedExtras]
@@ -849,10 +1064,37 @@ function reconcileAIPeriodDay(aiDay, { date, policy, eligible, dailyTime, lang, 
     candidate = buildSession(sessionType, extraPrescriptions);
   }
 
-  // Handle degenerate empty-extra outcomes safely.
-  if (isLockedWarmup && sessionType === 'training' && extraPrescriptions.length === 0) {
+  // Never silently collapse a training day with >= 5 min remaining into a 7-minute warm-up-only shell.
+  if (
+    sessionType === 'training'
+    && !extraPrescriptions.some(dose => MAIN_TRAINING_PHASES.has(dose.phase))
+    && policy.remainingMinutes >= 5
+  ) {
+    extraPrescriptions = populateFallbackMainExercises({
+      existingExtras: extraPrescriptions,
+      policy,
+      eligible,
+      dailyTime,
+      lang,
+      isLockedWarmup,
+      requiredSet,
+      maxExtras,
+      buildSession,
+    });
+    candidate = buildSession(sessionType, extraPrescriptions);
+  }
+
+  // Only fall back to recovery if eligible has zero non-warmup training exercises or remainingMinutes < 5.
+  if (
+    isLockedWarmup
+    && sessionType === 'training'
+    && !extraPrescriptions.some(dose => MAIN_TRAINING_PHASES.has(dose.phase))
+  ) {
     sessionType = 'recovery';
-    candidate = buildSession('recovery', []);
+    const recoveryExtras = extraPrescriptions
+      .filter(dose => isRecoveryAllowedExercise(dose.id, eligible[dose.id]))
+      .map(dose => ({ ...dose, phase: dose.phase === 'cooldown' ? 'cooldown' : 'recovery' }));
+    candidate = buildSession('recovery', recoveryExtras);
   }
   if (!isLockedWarmup && candidate.routine.length === 0) {
     return sanitizePeriodSession(buildRestDay(date, policy, aiDay, lang), { exercises: eligible, dailyTime });
@@ -1006,6 +1248,14 @@ export function mergeAndValidateAIPeriodChunk(raw, {
     // Enforce locked 8-item warm-up presence on daily_warmup active days
     if (policy.warmupMode === 'daily_warmup' && candidateSession.sessionType !== 'rest' && !isDailyWarmupComplete(candidateSession)) {
       throw new Error(`AI_DAILY_WARMUP_MISSING:${date}`);
+    }
+
+    // Enforce at least 1 real main training exercise on every training day (never warm-up/cooldown only)
+    if (
+      candidateSession.sessionType === 'training'
+      && !candidateSession.prescriptions.some(dose => dose && MAIN_TRAINING_PHASES.has(dose.phase))
+    ) {
+      throw new Error(`AI_TRAINING_MAIN_MISSING:${date}`);
     }
 
     // Enforce user-pinned daily must-have exercises on training days (strict attempt triggers targeted retry)
@@ -1331,7 +1581,12 @@ export async function generateAIPeriodPlan({
             }
             throw error;
           }
-          correctionHint = `Validation failed with "${error.message}". Ensure every date matches editableDates, leave a 2–3 minute buffer under dailyTime=${time} minutes, include preparation on the first strength exercise, use only IDs from the candidate list, avoid repeating locked 8 warm-up IDs, and keep E-class jump contacts <= 24.`;
+          if (error.message.startsWith('AI_TRAINING_MAIN_MISSING')) {
+            const { targetMin, targetMax, mainCountHint } = trainingDurationTargets(time, exercises);
+            correctionHint = `Validation failed with "${error.message}". Every day with sessionType="training" MUST output ${mainCountHint} real main training exercises (phase "strength", "skill", or "accessory") plus 1–2 optional "cooldown" stretches in routine & prescriptions — NEVER return routine: [] or warm-up-only arrays on training days! Aim for total session time (including the 8 locked warm-ups) within ${targetMin}–${targetMax} minutes (never exceeding ${time} min), include preparation on the first strength exercise, use only candidate IDs, and do not repeat the 8 locked warm-up IDs.`;
+          } else {
+            correctionHint = `Validation failed with "${error.message}". Ensure every date matches editableDates, leave a 2–3 minute buffer under dailyTime=${time} minutes, include preparation on the first strength exercise, use only IDs from the candidate list, avoid repeating locked 8 warm-up IDs, and keep E-class jump contacts <= 24.`;
+          }
         }
       }
     }
